@@ -1,0 +1,53 @@
+name: SlopMonster De-slop Lint
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  slopmonster-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build fixture vault for linting
+        run: |
+          set -e
+          mkdir -p /tmp/hermes-brain-fixture
+          python3 _System/Scripts/ci/build_fixture_vault.py /tmp/hermes-brain-fixture
+
+      - name: Run SlopMonster linter on fixture prose files
+        env:
+          HERMES_VAULT_PATH: /tmp/hermes-brain-fixture
+        run: |
+          set -e
+          # Collect all markdown files in the fixture vault (excluding generated/output dirs)
+          find /tmp/hermes-brain-fixture -type f -name "*.md" \
+            -not -path "*/graphify-out/*" \
+            -not -path "*/node_modules/*" \
+            -not -path "*/.git/*" \
+            | sort > /tmp/fixture_prose_files.txt
+
+          file_count=$(wc -l < /tmp/fixture_prose_files.txt)
+          echo "Found $file_count markdown files to lint"
+
+          failed=0
+          while IFS= read -r f; do
+            rel="${f#/tmp/hermes-brain-fixture/}"
+            echo "Linting: $rel"
+            if ! python3 _System/Scripts/pm_best_practices_slopmonster.py --vault /tmp/hermes-brain-fixture lint --run --file "$rel" --cleanse none; then
+              echo "  ❌ SLOP DETECTED: $rel (score below 5/5 CI gate)"
+              failed=1
+            else
+              echo "  ✅ Passed: $rel"
+            fi
+          done < /tmp/fixture_prose_files.txt
+
+          if [ $failed -ne 0 ]; then
+            echo "SlopMonster CI gate FAILED — some prose files scored below 5/5"
+            exit 1
+          fi
+
+          echo "SlopMonster CI gate PASSED — all prose files at 5/5 score"
