@@ -47,6 +47,7 @@ If it doesn't exit 0, the change isn't done — fix it before committing, not af
 | **create-prd** | `_System/Scripts/pm_best_practices_create_prd.py` | PRD generator — eight-section product requirement document (create-prd, adr, stats) |
 | **sprint-planning** | `_System/Scripts/pm_best_practices_sprint_planning.py` | Sprint planning — sprint goal, backlog selection, capacity planning (sprint-plan, adr, stats) |
 | **user-stories** | `_System/Scripts/pm_best_practices_user_stories.py` | User stories — Three Cs + INVEST format (user-stories, adr, stats) |
+| **product-strategy** | `_System/Scripts/pm_best_practices_product_strategy.py` | Product strategy — vision, value prop, business model, monetization, pricing, SWOT, PESTLE (product-strategy, adr, stats) |
 
 ## Sub-Skill Hierarchies (v1.37–v1.44)
 
