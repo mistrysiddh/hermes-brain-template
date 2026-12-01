@@ -1,0 +1,218 @@
+# Hermes Brain config.yaml Best Practices
+# Generated from Discussion #45 (TomLucidor's Tier 1/3/4 config recommendations)
+# Documents recommended config.yaml settings for the Hermes Brain Obsidian vault
+
+# ============================================================================
+# TIER 1 - Zero File Edits (Runtime Usage & CLI Flags)
+# These settings control runtime behavior without modifying any files.
+# ============================================================================
+
+# Reset sessions per task to prevent stale file history from bloating context
+agent:
+  session_reset_per_task: true
+  max_context_age_minutes: 60
+
+# Launch a separate coding home so coding runs never load 24/7 assistant state
+hermes_home: ~/.hermes-code
+hermes_main: ~/.hermes
+
+# Start every task with an explicit read-only plan prompt before allowing file edits
+skills:
+  plan_first: true
+  require_signoff_before_write: true
+
+# ============================================================================
+# TIER 2 - User & Repo Markdown Edits (Prompt Grounding)
+# These settings ground prompts in clean, minimal context.
+# ============================================================================
+
+# Eliminate volatile personal prompt injection on every turn
+memory:
+  memory_file: ~/.hermes-code/MEMORY.md
+  user_file: ~/.hermes-code/USER.md
+  auto_clear_on_session_start: true
+
+# Replace SOUL.md with a 10-line Pi-style coding brief favoring rg, git, and bash
+soul:
+  enabled: false
+  brief_file: ~/.hermes-code/coding_brief.md
+  brief_template: |
+    # Coding Brief
+    - Task: {{task}}
+    - Constraints: {{constraints}}
+    - Tools: rg, git, bash
+    - Output: patch-only, no full rewrites
+
+# Repo-level AGENTS.md specifying exact build, lint, test, patch rules
+skills:
+  agents_md_required: true
+  agents_md_path: AGENTS.md
+  agents_md_sections:
+    - build
+    - lint
+    - test
+    - patch_over_full_rewrite
+
+# ============================================================================
+# TIER 3 - Native config.yaml Settings (Built-In Toggles)
+# ============================================================================
+
+# Stop injecting the full <available_skills> index every turn
+skills:
+  loading: lazy
+  preload_only_essential: true
+  max_skills_per_turn: 5
+
+# Disable non-coding toolsets during coding sessions
+agent:
+  disabled_toolsets:
+    - browser
+    - vision
+    - tts
+    - memory
+    - messaging
+  enabled_toolsets:
+    - terminal
+    - read
+    - write
+    - patch
+    - grep
+
+# Collapse old terminal logs without LLM summarization calls
+context:
+  compression:
+    observation_masking: true
+    collapse_terminal_logs: true
+    summarize_old_turns: false
+    max_context_tokens: 8000
+
+# Strip unused MCP servers so extra JSON tool schemas stop inflating baseline tokens
+mcp:
+  servers:
+    enabled:
+      - filesystem
+      - github
+    disabled:
+      - browser
+      - vision
+      - tts
+      - memory
+      - messaging
+  strip_unused: true
+
+# Mirror OpenCode's granular permissions
+commands:
+  approval:
+    mode: ask
+    allowlist:
+      - rg
+      - git
+      - bash
+      - python
+    deny:
+      - rm -rf
+      - sudo
+      - curl
+      - wget
+
+# Pair a strong orchestrator model with cheap open-weight coding models
+models:
+  orchestrator:
+    provider: nvidia
+    model: nemotron-3.5-super-vl-120b-a12b
+    use_for: [planning, architecture, complex_reasoning]
+  coding:
+    provider: openrouter
+    model: deepseek-coder
+    use_for: [file_edits, simple_refactors, boilerplate]
+  cheap:
+    provider: openrouter
+    model: qwen-2.5-coder-3b
+    use_for: [lint_fixes, formatting, comments]
+
+# ============================================================================
+# TIER 4 - Built-In & Ecosystem Plugins (Zero Custom Code)
+# ============================================================================
+
+# Install the official OpenCode skill to delegate heavy coding loops
+skills:
+  install:
+    - opencode
+  opencode:
+    enabled: true
+    delegate_heavy_loops: true
+    git_worktree_isolation: true
+
+# Ensure background edits never touch your active branch
+git:
+  worktree_isolation: true
+  worktree_base: ~/.hermes-code/worktrees
+  auto_cleanup: true
+
+# Sync cross-harness skills via ~/.agents/skills/
+skills:
+  sync_dir: ~/.agents/skills/
+  harnesses:
+    - hermes
+    - opencode
+    - pi
+  auto_sync: true
+
+# Mount an external LSP MCP server for automatic compiler and type errors
+mcp:
+  servers:
+    enabled:
+      - filesystem
+      - github
+      - mcp-language-server
+  mcp-language-server:
+    command: mcp-language-server
+    args: [--stdio]
+
+# ============================================================================
+# TIER 5 - Custom SKILL.md & Delegation Workflows (User-Authored Extensions)
+# ============================================================================
+
+# Author a plan-first SKILL.md enforcing read-only exploration
+skills:
+  plan_first:
+    enabled: true
+    require_readonly_exploration: true
+    require_user_signoff_before_modify: true
+
+# Author a verify-before-done SKILL.md requiring linter and test suite
+skills:
+  verify_before_done:
+    enabled: true
+    run_linter_before_done: true
+    run_test_suite_before_done: true
+    block_commit_on_failure: true
+
+# Author a Pi wrapper SKILL.md invoking pi -p "..." via terminal
+skills:
+  pi_wrapper:
+    enabled: true
+    command: pi -p "{{task}}"
+    use_for: ultra_cheap_single_file_edits
+
+# Wire external harnesses via ACP (delegate tool)
+skills:
+  delegation:
+    enabled: true
+    acp_endpoint: http://localhost:8080/acp
+    allowed_agents:
+      - opencode
+      - pi
+
+# ============================================================================
+# QUICK START
+# Copy this config to your Hermes config.yaml:
+#   cp config.best-practices.yaml ~/.hermes/config.yaml
+# Then restart Hermes to apply changes.
+#
+# RECOMMENDED PROGRESSION:
+#   Week 1:  Enable lazy skill loading + disable non-coding toolsets
+#   Week 2:  Add split model tiers + strict command approval
+#   Week 3:  Add observation masking + MCP server pruning
+#   Week 4:  Add plan-first + verify-before-done SKILL.md patterns
+# ============================================================================
