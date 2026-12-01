@@ -51,6 +51,7 @@ If it doesn't exit 0, the change isn't done — fix it before committing, not af
 | **opportunity-solution-tree** | `_System/Scripts/pm_best_practices_opportunity_solution_tree.py` | Opportunity solution tree — outcome → opportunities → solutions → experiments tree (opportunity-solution-tree, adr, stats) |
 | **competitive-analysis** | `_System/Scripts/pm_best_practices_competitive_analysis.py` | Competitive analysis — SWOT, differentiation gap, market positioning (competitive-analysis, adr, stats) |
 | **retro** | `_System/Scripts/pm_best_practices_retro.py` | Sprint retrospective — went well, could improve, action items, team health (retro, adr, stats) |
+| **pre-mortem** | `_System/Scripts/pm_best_practices_pre_mortem.py` | Pre-mortem analysis — Tiger/Paper Tiger/Elephant classification, mitigation planning (pre-mortem, adr, stats) |
 
 ## Sub-Skill Hierarchies (v1.37–v1.44)
 
