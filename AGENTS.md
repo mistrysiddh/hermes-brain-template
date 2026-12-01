@@ -50,6 +50,7 @@ If it doesn't exit 0, the change isn't done — fix it before committing, not af
 | **product-strategy** | `_System/Scripts/pm_best_practices_product_strategy.py` | Product strategy — vision, value prop, business model, monetization, pricing, SWOT, PESTLE (product-strategy, adr, stats) |
 | **opportunity-solution-tree** | `_System/Scripts/pm_best_practices_opportunity_solution_tree.py` | Opportunity solution tree — outcome → opportunities → solutions → experiments tree (opportunity-solution-tree, adr, stats) |
 | **competitive-analysis** | `_System/Scripts/pm_best_practices_competitive_analysis.py` | Competitive analysis — SWOT, differentiation gap, market positioning (competitive-analysis, adr, stats) |
+| **retro** | `_System/Scripts/pm_best_practices_retro.py` | Sprint retrospective — went well, could improve, action items, team health (retro, adr, stats) |
 
 ## Sub-Skill Hierarchies (v1.37–v1.44)
 
