@@ -205,6 +205,43 @@ skills:
       - pi
 
 # ============================================================================
+# TIER 2b - Memory for Coding Sessions
+# Memory that persists across coding sessions for context continuity
+# ============================================================================
+
+memory:
+  coding_sessions:
+    enabled: true
+    session_memory_file: ~/.hermes-code/session_memory.md
+    retain_turns: 50
+    summarize_older_turns: true
+    max_memory_tokens: 4000
+    auto_summarize_on_session_end: true
+
+# ============================================================================
+# TIER 3b - Multimodal Toolsets (Optional)
+# Vision, OCR, transcription, and ASR toolsets - enable only when needed
+# ============================================================================
+
+tools:
+  vision:
+    enabled: false
+    provider: local
+    model: gemini-vision
+  ocr:
+    enabled: false
+    engine: tesseract
+    language: eng
+  transcription:
+    enabled: false
+    provider: whisper
+    model: base
+  asr:
+    enabled: false
+    model: base
+    realtime: false
+
+# ============================================================================
 # QUICK START
 # Copy this config to your Hermes config.yaml:
 #   cp config.best-practices.yaml ~/.hermes/config.yaml
