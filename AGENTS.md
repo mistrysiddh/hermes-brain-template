@@ -44,6 +44,7 @@ If it doesn't exit 0, the change isn't done — fix it before committing, not af
 | **borg** | `_System/Scripts/borg/cli.py` | Skill-pack digestion — artifact intake/TRUST/ART adapters, record schema ⟨M,R,C,P,T,N,X,E,D⟩, 7 kinds, TRUST scanner, repo layout (§19.1). Phase 1 of v25.0 operating reference. ||
 | **verify-pm-skills** | `_System/Scripts/verify_pm_skills.py` | Pre-commit verification sweep — runs `--test` across every `pm_best_practices_*.py` skill, reports pass/fail, exits non-zero on any failure |
 | **kerievsky** | `_System/Scripts/pm_best_practices_kerievsky.py` | Joshua Kerievsky — Strategic Refactoring / Refactoring to Patterns (strategic-refactor, pattern-directed-refactor, continuous-design, adr, stats) |
+| **create-prd** | `_System/Scripts/pm_best_practices_create_prd.py` | PRD generator — eight-section product requirement document (create-prd, adr, stats) |
 
 ## Sub-Skill Hierarchies (v1.37–v1.44)
 
