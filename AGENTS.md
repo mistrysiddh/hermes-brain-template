@@ -45,6 +45,7 @@ If it doesn't exit 0, the change isn't done — fix it before committing, not af
 | **verify-pm-skills** | `_System/Scripts/verify_pm_skills.py` | Pre-commit verification sweep — runs `--test` across every `pm_best_practices_*.py` skill, reports pass/fail, exits non-zero on any failure |
 | **kerievsky** | `_System/Scripts/pm_best_practices_kerievsky.py` | Joshua Kerievsky — Strategic Refactoring / Refactoring to Patterns (strategic-refactor, pattern-directed-refactor, continuous-design, adr, stats) |
 | **create-prd** | `_System/Scripts/pm_best_practices_create_prd.py` | PRD generator — eight-section product requirement document (create-prd, adr, stats) |
+| **sprint-planning** | `_System/Scripts/pm_best_practices_sprint_planning.py` | Sprint planning — sprint goal, backlog selection, capacity planning (sprint-plan, adr, stats) |
 
 ## Sub-Skill Hierarchies (v1.37–v1.44)
 
