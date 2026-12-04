@@ -55,6 +55,7 @@ If it doesn't exit 0, the change isn't done — fix it before committing, not af
 | **market-sizing** | `_System/Scripts/pm_best_practices_market_sizing.py` | Market sizing — TAM, SAM, SOM, growth rate, key players (market-sizing, adr, stats) |
 | **user-personas** | `_System/Scripts/pm_best_practices_user_personas.py` | User personas — name, role, demographics, goals, pain points, behaviors, motivations, quotes (user-personas, adr, stats) |
 | **memory-for-coding-sessions** | `_System/Scripts/pm_best_practices_memory_for_coding_sessions.py` | Memory for coding sessions — session memory persistence across coding sessions (memory-for-coding-sessions, adr, stats) |
+| **customer-journey-map** | `_System/Scripts/pm_best_practices_customer_journey_map.py` | Customer journey map — stages, touchpoints, pain points, opportunities (journey-map, adr, stats) |
 
 ## Sub-Skill Hierarchies (v1.37–v1.44)
 
