@@ -53,6 +53,7 @@ If it doesn't exit 0, the change isn't done — fix it before committing, not af
 | **retro** | `_System/Scripts/pm_best_practices_retro.py` | Sprint retrospective — went well, could improve, action items, team health (retro, adr, stats) |
 | **pre-mortem** | `_System/Scripts/pm_best_practices_pre_mortem.py` | Pre-mortem analysis — Tiger/Paper Tiger/Elephant classification, mitigation planning (pre-mortem, adr, stats) |
 | **market-sizing** | `_System/Scripts/pm_best_practices_market_sizing.py` | Market sizing — TAM, SAM, SOM, growth rate, key players (market-sizing, adr, stats) |
+| **market-segments** | `_System/Scripts/pm_best_practices_market_segments.py` | Market segmentation — segment name, description, size, characteristics, needs, pain points, behavior patterns, channel preferences (market-segments, adr, stats) |
 | **user-personas** | `_System/Scripts/pm_best_practices_user_personas.py` | User personas — name, role, demographics, goals, pain points, behaviors, motivations, quotes (user-personas, adr, stats) |
 | **memory-for-coding-sessions** | `_System/Scripts/pm_best_practices_memory_for_coding_sessions.py` | Memory for coding sessions — session memory persistence across coding sessions (memory-for-coding-sessions, adr, stats) |
 | **customer-journey-map** | `_System/Scripts/pm_best_practices_customer_journey_map.py` | Customer journey map — stages, touchpoints, pain points, opportunities (journey-map, adr, stats) |
