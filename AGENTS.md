@@ -54,6 +54,7 @@ If it doesn't exit 0, the change isn't done — fix it before committing, not af
 | **pre-mortem** | `_System/Scripts/pm_best_practices_pre_mortem.py` | Pre-mortem analysis — Tiger/Paper Tiger/Elephant classification, mitigation planning (pre-mortem, adr, stats) |
 | **market-sizing** | `_System/Scripts/pm_best_practices_market_sizing.py` | Market sizing — TAM, SAM, SOM, growth rate, key players (market-sizing, adr, stats) |
 | **market-segments** | `_System/Scripts/pm_best_practices_market_segments.py` | Market segmentation — segment name, description, size, characteristics, needs, pain points, behavior patterns, channel preferences (market-segments, adr, stats) |
+| **ab-test-planner** | `_System/Scripts/pm_best_practices_ab_test_planner.py` | A/B test planner — test name, hypothesis, variants, metrics, audience, sample size, duration, status (ab-test-planner, adr, stats) |
 | **sentiment-analysis** | `_System/Scripts/pm_best_practices_sentiment_analysis.py` | Sentiment analysis — source name, source type, sentiment, sentiment score, key themes, mentions, sample size (sentiment-analysis, adr, stats) |
 | **user-segmentation** | `_System/Scripts/pm_best_practices_user_segmentation.py` | User segmentation — segment name, description, size, demographics, behaviors, needs, pain points, goals, channel preferences (user-segmentation, adr, stats) |
 | **brainstorm-ideas** | `_System/Scripts/pm_best_practices_brainstorm_ideas.py` | Idea generation — title, problem, audience, value prop, feasibility, impact, confidence (brainstorm-ideas, adr, stats) |
