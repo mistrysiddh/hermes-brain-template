@@ -42,6 +42,35 @@ Thanks for considering a contribution to this template.
    `$PSScriptRoot`/`$(dirname "${BASH_SOURCE[0]}")`-relative resolution, as
    the existing scripts do).
 
+## Check retry instructions in a skill
+
+Run the vault's skill quality checker on a scratch vault from the Dev Container.
+The checker uses PyYAML to read front matter. Install it in a temporary environment
+and use that environment to run the checker.
+
+```bash
+review_env=$(mktemp -d)
+python -m venv "$review_env"
+"$review_env/bin/python" -m pip install 'PyYAML==6.0.4'
+"$review_env/bin/python" _System/Scripts/vault/skill_quality_checker.py \
+  --vault path/to/scratch-vault --skill skill-name
+```
+
+The failure section checks whether the skill documents failure behavior. The
+checker writes `04-Archives/Audit-Reports/Skill-Quality-Report.md` in the scratch
+vault. For an optional retry check on a `SKILL.md` you are writing, install LintLang
+in the same environment and scan the file.
+
+```bash
+"$review_env/bin/python" -m pip install 'lintlang==0.10.0'
+"$review_env/bin/lintlang" scan -- path/to/skill/SKILL.md
+```
+
+“If the lookup fails, keep trying until you succeed” gives a retry finding
+(`H2`). Set a limit and say how to report the last failure, then rerun the
+last command. Read the output even when the command exits 0. The scan runs
+locally on the named file and leaves vault files untouched.
+
 ## Questions first?
 
 Use [Discussions](../../discussions) instead of an issue if you're not sure
