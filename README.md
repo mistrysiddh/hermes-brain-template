@@ -252,6 +252,30 @@ This repo ships with **32+ multi-harness agent skills** in `_System/Scripts/`. E
 || **pm-best-practices-freeman-pryce** | `_System/Scripts/pm_best_practices_freeman_pryce.py` | Freeman & Pryce — GOOS object design, outside-in TDD, iterative design |
 || **pm-best-practices-farley** | `_System/Scripts/pm_best_practices_farley.py` | Dave Farley — delivery pipelines, automated acceptance gates, trunk-based development |
 || **pm-best-practices-meyer** | `_System/Scripts/pm_best_practices_meyer.py` | Bertrand Meyer — Design by Contract, Command-Query Separation, Open/Closed Principle |
+|| **pm-best-practices-kerievsky** | `_System/Scripts/pm_best_practices_kerievsky.py` | Joshua Kerievsky — Strategic Refactoring / Refactoring to Patterns |
+|| **pm-best-practices-create-prd** | `_System/Scripts/pm_best_practices_create_prd.py` | PRD generator — eight-section product requirement document |
+|| **pm-best-practices-sprint-planning** | `_System/Scripts/pm_best_practices_sprint_planning.py` | Sprint planning — sprint goal, backlog selection, capacity planning |
+|| **pm-best-practices-user-stories** | `_System/Scripts/pm_best_practices_user_stories.py` | User stories — Three Cs + INVEST format |
+|| **pm-best-practices-product-strategy** | `_System/Scripts/pm_best_practices_product_strategy.py` | Product strategy — vision, value prop, business model, monetization |
+|| **pm-best-practices-opportunity-solution-tree** | `_System/Scripts/pm_best_practices_opportunity_solution_tree.py` | Opportunity solution tree — outcome → opportunities → solutions → experiments |
+|| **pm-best-practices-competitive-analysis** | `_System/Scripts/pm_best_practices_competitive_analysis.py` | Competitive analysis — SWOT, differentiation gap, market positioning |
+|| **pm-best-practices-retro** | `_System/Scripts/pm_best_practices_retro.py` | Sprint retrospective — went well, could improve, action items |
+|| **pm-best-practices-pre-mortem** | `_System/Scripts/pm_best_practices_pre_mortem.py` | Pre-mortem analysis — Tiger/Paper Tiger/Elephant classification |
+|| **pm-best-practices-market-sizing** | `_System/Scripts/pm_best_practices_market_sizing.py` | Market sizing — TAM, SAM, SOM, growth rate, key players |
+|| **pm-best-practices-market-segments** | `_System/Scripts/pm_best_practices_market_segments.py` | Market segmentation — segment name, description, size, needs, pain points |
+|| **pm-best-practices-ab-test-planner** | `_System/Scripts/pm_best_practices_ab_test_planner.py` | A/B test planner — hypothesis, variants, metrics, audience, sample size |
+|| **pm-best-practices-sentiment-analysis** | `_System/Scripts/pm_best_practices_sentiment_analysis.py` | Sentiment analysis — source, sentiment, score, themes, mentions |
+|| **pm-best-practices-user-segmentation** | `_System/Scripts/pm_best_practices_user_segmentation.py` | User segmentation — segment name, description, size, demographics |
+|| **pm-best-practices-brainstorm-ideas** | `_System/Scripts/pm_best_practices_brainstorm_ideas.py` | Idea generation — title, problem, audience, value prop, feasibility |
+|| **pm-best-practices-epic-progress-report** | `_System/Scripts/pm_best_practices_epic_progress_report.py` | Epic progress report — epic name, goal, features, completion %, blockers |
+|| **pm-best-practices-customer-journey-map** | `_System/Scripts/pm_best_practices_customer_journey_map.py` | Customer journey map — stages, touchpoints, pain points, opportunities |
+|| **pm-best-practices-memory-for-coding-sessions** | `_System/Scripts/pm_best_practices_memory_for_coding_sessions.py` | Session memory persistence across coding sessions |
+|| **pm-best-practices-user-personas** | `_System/Scripts/pm_best_practices_user_personas.py` | User personas — name, role, demographics, goals, pain points, quotes |
+|| **pm-best-practices-harshaneel** | `_System/Scripts/pm_best_practices_harshaneel.py` | Harshaneel — PM practices (pre-mortem, competitive analysis, retro) |
+|| **pm-best-practices-humanizer** | `_System/Scripts/pm_best_practices_humanizer.py` | Humanizer — prose "de-slop" / humanization |
+|| **pm-best-practices-slopmonster** | `_System/Scripts/pm_best_practices_slopmonster.py` | Slopmonster — CI gate for AI-generated slop detection |
+|| **pm-best-practices-ste80** | `_System/Scripts/pm_best_practices_ste80.py` | STE80 — PM practices |
+|| **pm-best-practices-farley** | `_System/Scripts/pm_best_practices_farley.py` | Dave Farley — delivery pipelines, automated acceptance gates, trunk-based development |
 
 Each skill is also available as a GitHub Agent in `.github/agents/` — reference them as `@hermes-brain <skill-name>`.
 
