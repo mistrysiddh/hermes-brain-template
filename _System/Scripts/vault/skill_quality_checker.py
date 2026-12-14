@@ -892,16 +892,12 @@ def check_python_skill(py_path):
     ))
 
     # §4 — Discovery: docstring describes purpose
-    docstring_ok = False
-    if has_docstring and '"""' in content:
-        parts = content.split('"""')
-        if len(parts) > 1:
-            docstring_ok = len(parts[1]) > 50
+    docstring_length = len(content.split('"""', 2)[1]) if has_docstring else 0
     findings.append(finding(
         "major", "§4", "purpose_docstring", "D~",
-        "Pass" if docstring_ok else "Partial",
+        "Pass" if docstring_length > 50 else "Partial",
         "Docstring describes purpose",
-        f"Docstring length: {len(parts[1]) if has_docstring and '\"\"\"' in content and len(content.split('\"\"\"')) > 1 else 0}",
+        f"Docstring length: {docstring_length}",
         "Expand module docstring with purpose",
         py_path,
     ))
