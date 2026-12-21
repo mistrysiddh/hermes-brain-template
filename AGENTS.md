@@ -62,6 +62,7 @@ If it doesn't exit 0, the change isn't done — fix it before committing, not af
 | **brainstorm-ideas** | `_System/Scripts/pm_best_practices_brainstorm_ideas.py` | Idea generation — title, problem, audience, value prop, feasibility, impact, confidence (brainstorm-ideas, adr, stats) |
 | **user-personas** | `_System/Scripts/pm_best_practices_user_personas.py` | User personas — name, role, demographics, goals, pain points, behaviors, motivations, quotes (user-personas, adr, stats) |
 | **memory-for-coding-sessions** | `_System/Scripts/pm_best_practices_memory_for_coding_sessions.py` | Memory for coding sessions — session memory persistence across coding sessions (memory-for-coding-sessions, adr, stats) |
+| **multimodal-intake** | `_System/Scripts/pm_best_practices_multimodal_intake.py` | Optional multimodal intake — OCR (tesseract) / ASR (whisper) via external CLIs with `--apply`, engine verified by `--help` probe; vision = handoff record for the agent's vision toolset (multimodal-intake, adr, stats) |
 | **customer-journey-map** | `_System/Scripts/pm_best_practices_customer_journey_map.py` | Customer journey map — stages, touchpoints, pain points, opportunities (journey-map, adr, stats) |
 
 ## Sub-Skill Hierarchies (v1.37–v1.44)
