@@ -601,6 +601,20 @@ def cmd_test() -> int:
         def t_self_analysis_runs():
             assert isinstance(analyze_path(Path(__file__)), list)  # must not crash on this very file
 
+        def t_json_stdout_is_pure():
+            import subprocess
+            f = tmp / "x.py"
+            f.write_text("def f(x):\n    if x == 1: pass\n")
+            d = tmp / "jd"
+            d.mkdir(exist_ok=True)
+            (d / "a.py").write_text("import b\n")
+            (d / "b.py").write_text("x = 1\n")
+            for argv in (["solid-review", "--path", str(f)], ["layering", "--path", str(d)]):
+                r = subprocess.run([sys.executable, __file__, "--vault", str(tmp), *argv, "--json"],
+                                   capture_output=True, text=True)
+                assert r.returncode == 0, r.stderr
+                json.loads(r.stdout)  # raises if any human-readable note leaked into stdout
+
         def t_adr():
             rec = ADRecord(id=_record_id("adr", "t"), title="Adopt SOLID heuristics", status="proposed")
             _save_json(_skill_dir(tmp / "v2") / "adrs.json", [rec.to_dict()])
@@ -616,6 +630,7 @@ def cmd_test() -> int:
         check("layering: acyclic graph reports no cycles", t_no_cycle_clean)
         check("--apply report writer creates a markdown file", t_report_writer)
         check("analysing this script itself does not crash", t_self_analysis_runs)
+        check("--json stdout is pure JSON (no human notes leaked in)", t_json_stdout_is_pure)
         check("ADR record round-trip", t_adr)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -652,10 +667,11 @@ def main() -> int:
             rep = analyze_layering(target)
             body = json.dumps(rep, indent=2) + "\n" if args.json else render_layering(rep)
         print(body, end="")
+        note_to = sys.stderr if args.json else sys.stdout  # keep --json stdout machine-parseable
         if args.apply:
-            print(f"report written: {write_report(vault, args.command, body)}")
+            print(f"report written: {write_report(vault, args.command, body)}", file=note_to)
         else:
-            print("(dry-run: nothing written; add --apply to save a report in the vault)")
+            print("(dry-run: nothing written; add --apply to save a report in the vault)", file=note_to)
         return 0
 
     if args.command == "adr":
