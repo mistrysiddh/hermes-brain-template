@@ -71,6 +71,7 @@ If it doesn't exit 0, the change isn't done — fix it before committing, not af
 | **seemann** | `_System/Scripts/pm_best_practices_seemann.py` | Mark Seemann cognitive load and DI composition — complexity/length/width limits, constructor over-injection, service locator, control freak; review candidates only (cognitive, di, adr, stats) |
 | **wlaschin** | `_System/Scripts/pm_best_practices_wlaschin.py` | Scott Wlaschin error and type conventions — swallowed/bare exceptions, error-as-None, mixed returns, annotation coverage, Any, boolean-flag and Optional clusters; lint of conventions, not compile-time type checking (errors, types, states, adr, stats) |
 | **belshee** | `_System/Scripts/pm_best_practices_belshee.py` | Arlo Belshee naming — placeholder, generic, short, numbered and misleading names, extract-method and inline-variable proposals, rename-plan checklist; detect and propose only, never edits source (names, proposals, rename-plan, adr, stats) |
+| **hill** | `_System/Scripts/pm_best_practices_hill.py` | GeePaw Hill micro-commits — commit size against limits, proposed slicing of uncommitted work (test grouped with source), same-day commit gaps; read-only git analysis, never stages or commits (commits, slice, cadence, adr, stats) |
 | **customer-journey-map** | `_System/Scripts/pm_best_practices_customer_journey_map.py` | Customer journey map — stages, touchpoints, pain points, opportunities (journey-map, adr, stats) |
 
 ## Sub-Skill Hierarchies (v1.37–v1.44)
