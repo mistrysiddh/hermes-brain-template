@@ -20,12 +20,19 @@ Multi-harness compliant: --vault, --dry-run default (writes nothing), --apply, s
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import json
+import mimetypes
+import os
 import shutil
 import subprocess
 import sys
 import tempfile
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -59,10 +66,12 @@ class IntakeRecord:
     source_sha256: str
     engine: str
     command: str
-    status: str  # planned | completed | failed | engine-missing | engine-invalid | pending-agent
+    status: str  # planned | completed | failed | engine-missing | engine-invalid | endpoint-unreachable | pending-agent
     output_file: str = ""
+    raw_file: str = ""  # endpoint jobs: the unmodified server response, for auditing hallucinations
     chars: int = 0
     error: str = ""
+    note: str = ""  # non-fatal caveat, e.g. endpoint could not confirm the model is served
     created_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
 
     def to_dict(self) -> dict[str, Any]:
@@ -192,10 +201,135 @@ def _execute(kind: str, cmd: list[str], source: Path, work: Path, timeout: int) 
     return produced.read_text(encoding="utf-8", errors="replace"), ""
 
 
+# ── OpenAI-compatible endpoints (vLLM, SGLang, Ollama, llama.cpp server, ...) ─
+
+OCR_PROMPT = ("Transcribe all text in this image exactly as written, in reading order. "
+              "Render tables as Markdown tables and formulas as LaTeX. Output only the transcription.")
+MAX_UPLOAD_BYTES = 100 * 1024 * 1024
+IMAGE_MIME = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp",
+              ".gif": "image/gif", ".bmp": "image/bmp", ".tif": "image/tiff", ".tiff": "image/tiff"}
+
+
+def normalize_endpoint(url: str) -> str:
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        raise ValueError("--endpoint must be an http(s) URL such as http://localhost:8000/v1")
+    return url.rstrip("/")
+
+
+def auth_headers(api_key_env: str | None) -> tuple[dict[str, str], str]:
+    """Bearer header from an ENV VAR NAME (never a CLI value, so keys stay out of history/records)."""
+    if not api_key_env:
+        return {}, ""
+    key = os.environ.get(api_key_env)
+    if not key:
+        return {}, f"environment variable {api_key_env} is not set"
+    return {"Authorization": f"Bearer {key}"}, ""
+
+
+def _http(method: str, url: str, headers: dict[str, str], body: bytes | None, timeout: int) -> tuple[int, bytes]:
+    req = urllib.request.Request(url, data=body, method=method, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return resp.status, resp.read()
+    except urllib.error.HTTPError as exc:  # non-2xx still carries a useful body
+        return exc.code, exc.read()
+
+
+def endpoint_check(base: str, model: str, headers: dict[str, str]) -> tuple[str, str]:
+    """Probe GET {base}/models. Returns (state, message); state: ok | unverified | unreachable | invalid."""
+    try:
+        code, body = _http("GET", f"{base}/models", headers, None, 15)
+    except (urllib.error.URLError, OSError) as exc:
+        return "unreachable", f"cannot reach {base} ({getattr(exc, 'reason', exc)})"
+    if code in (404, 405, 501):
+        return "unverified", f"{base}/models returned HTTP {code}; could not confirm model {model!r} is served"
+    if code in (401, 403):
+        return "invalid", f"HTTP {code} from {base}/models; check --api-key-env"
+    if code != 200:
+        return "invalid", f"{base}/models returned HTTP {code}"
+    try:
+        data = json.loads(body)
+    except ValueError:
+        return "invalid", f"{base}/models did not return JSON; is this an OpenAI-compatible server?"
+    items = data.get("data") if isinstance(data, dict) else None
+    if not isinstance(items, list):
+        return "invalid", f"{base}/models has no 'data' list; is this an OpenAI-compatible server?"
+    ids = [str(i.get("id")) for i in items if isinstance(i, dict)]
+    if ids and model not in ids:
+        return "invalid", f"model {model!r} is not served by {base}; available: {', '.join(ids[:10])}"
+    return "ok", ""
+
+
+def endpoint_ocr(base: str, model: str, headers: dict[str, str], source: Path,
+                 prompt: str, timeout: int) -> tuple[str, str, str]:
+    """Vision-model OCR via chat/completions. Returns (text, raw_response, error)."""
+    if source.stat().st_size > MAX_UPLOAD_BYTES:
+        return "", "", f"image larger than {MAX_UPLOAD_BYTES // (1024 * 1024)} MB"
+    mime = IMAGE_MIME.get(source.suffix.lower(), "application/octet-stream")
+    b64 = base64.b64encode(source.read_bytes()).decode("ascii")
+    payload = {"model": model, "temperature": 0, "messages": [{"role": "user", "content": [
+        {"type": "text", "text": prompt},
+        {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{b64}"}}]}]}
+    try:
+        code, body = _http("POST", f"{base}/chat/completions", {**headers, "Content-Type": "application/json"},
+                           json.dumps(payload).encode(), timeout)
+    except (urllib.error.URLError, OSError) as exc:
+        return "", "", f"request failed: {getattr(exc, 'reason', exc)}"
+    raw = body.decode("utf-8", errors="replace")
+    if code != 200:
+        return "", raw, f"HTTP {code}: {raw[-300:].strip()}"
+    try:
+        content = json.loads(body)["choices"][0]["message"]["content"]
+    except (ValueError, KeyError, IndexError, TypeError):
+        return "", raw, "unexpected response shape (no choices[0].message.content)"
+    if not isinstance(content, str):
+        return "", raw, "unexpected response shape (content is not a string)"
+    return content, raw, ""
+
+
+def _multipart(fields: dict[str, str], file_field: str, filename: str, ctype: str,
+               data: bytes) -> tuple[bytes, str]:
+    boundary = uuid.uuid4().hex
+    out = bytearray()
+    for name, value in fields.items():
+        out += (f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n').encode()
+    out += (f'--{boundary}\r\nContent-Disposition: form-data; name="{file_field}"; filename="{filename}"\r\n'
+            f'Content-Type: {ctype}\r\n\r\n').encode() + data + f"\r\n--{boundary}--\r\n".encode()
+    return bytes(out), f"multipart/form-data; boundary={boundary}"
+
+
+def endpoint_asr(base: str, model: str, headers: dict[str, str], source: Path,
+                 language: str | None, timeout: int) -> tuple[str, str, str]:
+    """Transcription via audio/transcriptions (OpenAI API shape). Returns (text, raw_response, error)."""
+    if source.stat().st_size > MAX_UPLOAD_BYTES:
+        return "", "", f"file larger than {MAX_UPLOAD_BYTES // (1024 * 1024)} MB"
+    fields = {"model": model, "response_format": "json"}
+    if language:
+        fields["language"] = language
+    ctype = mimetypes.guess_type(source.name)[0] or "application/octet-stream"
+    body, content_type = _multipart(fields, "file", source.name, ctype, source.read_bytes())
+    try:
+        code, resp = _http("POST", f"{base}/audio/transcriptions", {**headers, "Content-Type": content_type},
+                           body, timeout)
+    except (urllib.error.URLError, OSError) as exc:
+        return "", "", f"request failed: {getattr(exc, 'reason', exc)}"
+    raw = resp.decode("utf-8", errors="replace")
+    if code != 200:
+        return "", raw, f"HTTP {code}: {raw[-300:].strip()}"
+    try:
+        text = json.loads(resp)["text"]
+    except (ValueError, KeyError, TypeError):
+        return "", raw, "unexpected response shape (no 'text' field)"
+    return (text, raw, "") if isinstance(text, str) else ("", raw, "unexpected response shape ('text' is not a string)")
+
+
 def run_job(vault: Path, source: Path, kind: str = "auto", engine_bin: str | None = None,
             language: str | None = None, model: str = "base", apply: bool = False,
-            timeout: int = DEFAULT_TIMEOUT) -> IntakeRecord:
-    """Plan (dry-run) or execute (apply) one intake job. Dry-run writes nothing."""
+            timeout: int = DEFAULT_TIMEOUT, endpoint: str | None = None,
+            endpoint_model: str | None = None, api_key_env: str | None = None,
+            prompt: str | None = None) -> IntakeRecord:
+    """Plan (dry-run) or execute (apply) one intake job. Dry-run writes nothing and touches no network."""
     source = source.expanduser().resolve()
     if not source.is_file():
         raise FileNotFoundError(f"source not found: {source}")
@@ -216,6 +350,48 @@ def run_job(vault: Path, source: Path, kind: str = "auto", engine_bin: str | Non
         rec.command = "(none) hand this image to the agent's vision toolset"
         if apply:
             persist()
+        return rec
+
+    if endpoint:
+        base = normalize_endpoint(endpoint)
+        if not endpoint_model:
+            raise ValueError("--endpoint-model is required with --endpoint")
+        rec.engine = f"endpoint:{endpoint_model}@{urllib.parse.urlparse(base).netloc}"
+        rec.id = _record_id(kind, sha, rec.engine)  # different model/server => separate record
+        route = "/chat/completions" if kind == "ocr" else "/audio/transcriptions"
+        rec.command = f"POST {base}{route} model={endpoint_model}"  # never contains the API key
+        headers, key_err = auth_headers(api_key_env)
+        if key_err:
+            rec.status, rec.error = "failed", key_err
+            if apply:
+                persist()
+            return rec
+        if not apply:
+            return rec  # planned only: no network, no writes
+        state, msg = endpoint_check(base, endpoint_model, headers)
+        if state in ("unreachable", "invalid"):
+            rec.status = "endpoint-unreachable" if state == "unreachable" else "engine-invalid"
+            rec.error = msg
+            persist()
+            return rec
+        if state == "unverified":
+            rec.note = msg
+        if kind == "ocr":
+            text, raw, err = endpoint_ocr(base, endpoint_model, headers, source, prompt or OCR_PROMPT, timeout)
+        else:
+            text, raw, err = endpoint_asr(base, endpoint_model, headers, source, language, timeout)
+        out_dir = _skill_dir(vault) / "outputs"
+        if raw:  # keep the unmodified response even on failure, for auditing
+            out_dir.mkdir(parents=True, exist_ok=True)
+            (out_dir / f"{rec.id}.raw.json").write_text(raw, encoding="utf-8")
+            rec.raw_file = str((out_dir / f"{rec.id}.raw.json").relative_to(vault))
+        if err:
+            rec.status, rec.error = "failed", err
+        else:
+            out_dir.mkdir(parents=True, exist_ok=True)
+            (out_dir / f"{rec.id}.txt").write_text(text, encoding="utf-8")
+            rec.status, rec.output_file, rec.chars = "completed", str((out_dir / f"{rec.id}.txt").relative_to(vault)), len(text)
+        persist()
         return rec
 
     if engine_bin:
@@ -265,6 +441,11 @@ def parse_args() -> argparse.Namespace:
     m.add_argument("--source", help="Image/audio/video file")
     m.add_argument("--kind", default="auto", help="auto | ocr | asr | vision")
     m.add_argument("--engine-bin", help="Explicit path to the engine binary")
+    m.add_argument("--endpoint", help="OpenAI-compatible base URL, e.g. http://localhost:8000/v1 "
+                                      "(vLLM, SGLang, Ollama, llama.cpp server, ...) instead of a CLI engine")
+    m.add_argument("--endpoint-model", help="Model name served by --endpoint (checked against GET /models)")
+    m.add_argument("--api-key-env", help="NAME of an env var holding the API key (the key itself is never accepted here)")
+    m.add_argument("--prompt", help="Override the OCR prompt sent to the vision model")
     m.add_argument("--language", help="Engine language (tesseract: eng; whisper: en)")
     m.add_argument("--model", default="base", help="whisper model size (default: base)")
     m.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT, help="Engine timeout seconds")
@@ -416,6 +597,135 @@ def cmd_test() -> int:
             _save_json(_skill_dir(vault) / "adrs.json", [rec.to_dict()])
             assert _load_json(_skill_dir(vault) / "adrs.json")[0]["title"] == "Optional multimodal intake"
 
+        # ── endpoint adapter: stand-in OpenAI-compatible server that records every request ──
+        import http.server
+        import socket
+        import threading
+
+        seen: list[tuple[str, str, dict[str, str], bytes]] = []
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):  # silence
+                pass
+
+            def _send(self, code: int, obj: Any) -> None:
+                body = json.dumps(obj).encode()
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_GET(self):
+                seen.append(("GET", self.path, {k.lower(): v for k, v in self.headers.items()}, b""))
+                if self.path == "/v1/models":
+                    self._send(200, {"data": [{"id": "ocr-model"}, {"id": "asr-model"}]})
+                else:
+                    self._send(404, {"error": "no such route"})
+
+            def do_POST(self):
+                body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+                seen.append(("POST", self.path, {k.lower(): v for k, v in self.headers.items()}, body))
+                if self.path == "/v1/chat/completions":
+                    self._send(200, {"choices": [{"message": {"content": "HELLO FROM VLM"}}]})
+                elif self.path == "/v1/audio/transcriptions":
+                    self._send(200, {"text": "hello from asr"})
+                elif self.path == "/v1/boom/chat/completions":
+                    self._send(500, {"error": "kaboom"})
+                else:
+                    self._send(404, {"error": "no such route"})
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        base = f"http://127.0.0.1:{server.server_address[1]}/v1"
+
+        def posts() -> int:
+            return sum(1 for s in seen if s[0] == "POST")
+
+        def t_ep_ocr():
+            rec = run_job(vault, img, apply=True, endpoint=base, endpoint_model="ocr-model")
+            assert rec.status == "completed", rec
+            assert (vault / rec.output_file).read_text() == "HELLO FROM VLM"
+            assert "HELLO FROM VLM" in (vault / rec.raw_file).read_text(), "raw response must be kept"
+            post = [s for s in seen if s[0] == "POST" and s[1] == "/v1/chat/completions"][-1]
+            payload = json.loads(post[3])
+            assert payload["model"] == "ocr-model" and payload["temperature"] == 0
+            parts = payload["messages"][0]["content"]
+            assert parts[0]["type"] == "text" and "Transcribe" in parts[0]["text"]
+            assert parts[1]["image_url"]["url"].startswith("data:image/png;base64,"), parts[1]
+            assert rec.engine.startswith("endpoint:ocr-model@127.0.0.1")
+
+        def t_ep_asr():
+            rec = run_job(vault, aud, apply=True, endpoint=base, endpoint_model="asr-model", language="en")
+            assert rec.status == "completed", rec
+            assert (vault / rec.output_file).read_text() == "hello from asr"
+            post = [s for s in seen if s[0] == "POST" and s[1] == "/v1/audio/transcriptions"][-1]
+            assert post[2]["content-type"].startswith("multipart/form-data; boundary="), post[2]
+            body = post[3]
+            assert b'name="model"\r\n\r\nasr-model' in body, body[:200]
+            assert b'name="language"\r\n\r\nen' in body
+            assert b'name="file"; filename="talk.mp3"' in body and b"ID3 fake" in body
+
+        def t_ep_model_not_served():
+            before = posts()
+            rec = run_job(vault, img, apply=True, endpoint=base, endpoint_model="nope")
+            assert rec.status == "engine-invalid", rec
+            assert "available: ocr-model, asr-model" in rec.error, rec.error
+            assert posts() == before, "must not send the image to a server that lacks the model"
+
+        def t_ep_unreachable():
+            s = socket.socket()
+            s.bind(("127.0.0.1", 0))
+            dead = s.getsockname()[1]
+            s.close()
+            rec = run_job(vault, img, apply=True, endpoint=f"http://127.0.0.1:{dead}/v1", endpoint_model="m")
+            assert rec.status == "endpoint-unreachable" and "cannot reach" in rec.error, rec
+
+        def t_ep_http_error():
+            rec = run_job(vault, img, apply=True, endpoint=base + "/boom", endpoint_model="any")
+            assert rec.status == "failed" and "HTTP 500" in rec.error and "kaboom" in rec.error, rec
+            assert rec.note and "could not confirm" in rec.note, "404 on /models must be noted, not fatal"
+            assert (vault / rec.raw_file).exists(), "raw error body kept for auditing"
+
+        def t_ep_dry_run():
+            before = len(seen)
+            files_before = sorted(p.name for p in vault.rglob("*") if p.is_file())
+            rec = run_job(vault, img, apply=False, endpoint=base, endpoint_model="ocr-model")
+            assert rec.status == "planned" and "/chat/completions" in rec.command
+            assert len(seen) == before, "dry-run must not touch the network"
+            assert sorted(p.name for p in vault.rglob("*") if p.is_file()) == files_before
+
+        def t_ep_api_key():
+            os.environ["MMI_TEST_KEY"] = "s3cret-key"
+            try:
+                rec = run_job(vault, img, apply=True, endpoint=base, endpoint_model="ocr-model",
+                              api_key_env="MMI_TEST_KEY")
+            finally:
+                del os.environ["MMI_TEST_KEY"]
+            assert rec.status == "completed", rec
+            assert [s for s in seen if s[2].get("authorization") == "Bearer s3cret-key"], "key must be sent"
+            saved = json.dumps(_load_json(_skill_dir(vault) / "records.json")) + rec.command
+            assert "s3cret-key" not in saved, "API key must never be persisted or printed"
+            before = len(seen)
+            rec2 = run_job(vault, img, apply=True, endpoint=base, endpoint_model="ocr-model",
+                           api_key_env="MMI_TEST_MISSING")
+            assert rec2.status == "failed" and "MMI_TEST_MISSING is not set" in rec2.error
+            assert len(seen) == before, "missing key must fail before any network call"
+
+        def t_ep_validation():
+            for bad in ("file:///etc/passwd", "ftp://x/v1", "localhost:8000/v1", ""):
+                try:
+                    normalize_endpoint(bad)
+                except ValueError:
+                    continue
+                raise AssertionError(f"accepted bad endpoint {bad!r}")
+            try:
+                run_job(vault, img, apply=False, endpoint=base)
+            except ValueError as exc:
+                assert "--endpoint-model" in str(exc)
+            else:
+                raise AssertionError("expected ValueError when --endpoint-model is missing")
+
         check("kind classification by extension / override", t_classify)
         check("engine command construction (tesseract, whisper)", t_commands)
         check("dry-run writes nothing", t_dry_run_writes_nothing)
@@ -428,7 +738,20 @@ def cmd_test() -> int:
         check("vision -> pending-agent handoff, never executed", t_vision_handoff)
         check("re-running a job does not duplicate records", t_records_deduped)
         check("ADR record round-trip", t_adr)
+        check("endpoint OCR: request shape (data-URI image, model, prompt) + raw response kept", t_ep_ocr)
+        check("endpoint ASR: multipart upload (model, language, file) -> transcript", t_ep_asr)
+        check("endpoint: model not served -> engine-invalid, image never sent", t_ep_model_not_served)
+        check("endpoint: connection refused -> endpoint-unreachable", t_ep_unreachable)
+        check("endpoint: HTTP 500 -> failed with body; /models 404 only noted", t_ep_http_error)
+        check("endpoint: dry-run makes no network call and writes nothing", t_ep_dry_run)
+        check("endpoint: API key via env var, never persisted; missing key fails before network", t_ep_api_key)
+        check("endpoint: rejects non-http(s) URLs and missing --endpoint-model", t_ep_validation)
     finally:
+        try:
+            server.shutdown()
+            server.server_close()
+        except NameError:
+            pass
         shutil.rmtree(tmp, ignore_errors=True)
 
     print(f"\n{'=' * 50}\nResults: {passed}/{passed + failed} passed, {failed} failed")
@@ -458,6 +781,8 @@ def main() -> int:
                 path, problem = engine_status(name)
                 print(f"  {name}: {path} (verified)" if not problem else f"  {name}: UNAVAILABLE — {problem}")
             print("  vision: handled by the agent's own vision toolset (not a CLI)")
+            print("  endpoints: any OpenAI-compatible server (vLLM, SGLang, Ollama, llama.cpp server, ...) via")
+            print("             --endpoint URL --endpoint-model NAME; verified at run time with GET /models")
             return 0
         if args.run:
             if not args.source:
@@ -465,7 +790,9 @@ def main() -> int:
                 return 1
             try:
                 rec = run_job(vault, Path(args.source), args.kind, args.engine_bin,
-                              args.language, args.model, args.apply, args.timeout)
+                              args.language, args.model, args.apply, args.timeout,
+                              endpoint=args.endpoint, endpoint_model=args.endpoint_model,
+                              api_key_env=args.api_key_env, prompt=args.prompt)
             except (FileNotFoundError, ValueError) as exc:
                 print(f"Error: {exc}")
                 return 1
@@ -476,6 +803,10 @@ def main() -> int:
             print(f"  command: {rec.command}")
             if rec.output_file:
                 print(f"  output:  {rec.output_file} ({rec.chars} chars)")
+            if rec.raw_file:
+                print(f"  raw:     {rec.raw_file}")
+            if rec.note:
+                print(f"  note:    {rec.note}")
             if rec.error:
                 print(f"  error:   {rec.error}")
             if not args.apply and rec.status == "planned":
