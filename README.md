@@ -244,38 +244,49 @@ This repo ships with **32+ multi-harness agent skills** in `_System/Scripts/`. E
 | **paper-mapping** | `_System/Scripts/paper_mapping/cli.py` | Paper mapping — citations, cited-by, same-author works via OpenAlex + Inciteful.XYZ features (similarity, importance, literature connector, citation network, graph pruning, filters; 8 sub-modules, v1.54.0) |
 | **smart-memory** | `_System/Scripts/smart_memory.py` | Smart memory & RAG — System-One control, multi-relational storage, RAG retrieval |
 | **knowledge-management** | `_System/Scripts/knowledge_management.py` | Knowledge management — decision systems, rules, ontology, datasets, knowledge map |
-|| **borg** | `_System/Scripts/borg/cli.py` | Skill-pack digestion — artifact intake/TRUST/ART adapters, record schema ⟨M,R,C,P,T,N,X,E,D⟩, 7 kinds (Role, Skill, Orchestration, Trigger, Policy, Resource, Tool-binding), TRUST scanner, repo layout (§19.1). Phase 1 of skill-pack-digest v25.0. |
-|| **pm-best-practices** | `_System/Scripts/pm_best_practices.py` | Kent Beck — Tidy First, TDD loops, simple design, behavior slicing, ADR lifecycle |
-|| **pm-best-practices-fowler** | `_System/Scripts/pm_best_practices_fowler.py` | Martin Fowler — refactoring catalog, smell→refactor map, metrics, DI pack, ADR lifecycle |
-|| **pm-best-practices-martin** | `_System/Scripts/pm_best_practices_martin.py` | Robert C. Martin — Clean Code rules, SOLID, Clean Architecture layers, ADR lifecycle |
-|| **pm-best-practices-feathers** | `_System/Scripts/pm_best_practices_feathers.py` | Michael Feathers — characterization tests, seams & dependency breaking, legacy change algorithms |
-|| **pm-best-practices-freeman-pryce** | `_System/Scripts/pm_best_practices_freeman_pryce.py` | Freeman & Pryce — GOOS object design, outside-in TDD, iterative design |
-|| **pm-best-practices-farley** | `_System/Scripts/pm_best_practices_farley.py` | Dave Farley — delivery pipelines, automated acceptance gates, trunk-based development |
-|| **pm-best-practices-meyer** | `_System/Scripts/pm_best_practices_meyer.py` | Bertrand Meyer — Design by Contract, Command-Query Separation, Open/Closed Principle |
-|| **pm-best-practices-kerievsky** | `_System/Scripts/pm_best_practices_kerievsky.py` | Joshua Kerievsky — Strategic Refactoring / Refactoring to Patterns |
-|| **pm-best-practices-create-prd** | `_System/Scripts/pm_best_practices_create_prd.py` | PRD generator — eight-section product requirement document |
-|| **pm-best-practices-sprint-planning** | `_System/Scripts/pm_best_practices_sprint_planning.py` | Sprint planning — sprint goal, backlog selection, capacity planning |
-|| **pm-best-practices-user-stories** | `_System/Scripts/pm_best_practices_user_stories.py` | User stories — Three Cs + INVEST format |
-|| **pm-best-practices-product-strategy** | `_System/Scripts/pm_best_practices_product_strategy.py` | Product strategy — vision, value prop, business model, monetization |
-|| **pm-best-practices-opportunity-solution-tree** | `_System/Scripts/pm_best_practices_opportunity_solution_tree.py` | Opportunity solution tree — outcome → opportunities → solutions → experiments |
-|| **pm-best-practices-competitive-analysis** | `_System/Scripts/pm_best_practices_competitive_analysis.py` | Competitive analysis — SWOT, differentiation gap, market positioning |
-|| **pm-best-practices-retro** | `_System/Scripts/pm_best_practices_retro.py` | Sprint retrospective — went well, could improve, action items |
-|| **pm-best-practices-pre-mortem** | `_System/Scripts/pm_best_practices_pre_mortem.py` | Pre-mortem analysis — Tiger/Paper Tiger/Elephant classification |
-|| **pm-best-practices-market-sizing** | `_System/Scripts/pm_best_practices_market_sizing.py` | Market sizing — TAM, SAM, SOM, growth rate, key players |
-|| **pm-best-practices-market-segments** | `_System/Scripts/pm_best_practices_market_segments.py` | Market segmentation — segment name, description, size, needs, pain points |
-|| **pm-best-practices-ab-test-planner** | `_System/Scripts/pm_best_practices_ab_test_planner.py` | A/B test planner — hypothesis, variants, metrics, audience, sample size |
-|| **pm-best-practices-sentiment-analysis** | `_System/Scripts/pm_best_practices_sentiment_analysis.py` | Sentiment analysis — source, sentiment, score, themes, mentions |
-|| **pm-best-practices-user-segmentation** | `_System/Scripts/pm_best_practices_user_segmentation.py` | User segmentation — segment name, description, size, demographics |
-|| **pm-best-practices-brainstorm-ideas** | `_System/Scripts/pm_best_practices_brainstorm_ideas.py` | Idea generation — title, problem, audience, value prop, feasibility |
-|| **pm-best-practices-epic-progress-report** | `_System/Scripts/pm_best_practices_epic_progress_report.py` | Epic progress report — epic name, goal, features, completion %, blockers |
-|| **pm-best-practices-customer-journey-map** | `_System/Scripts/pm_best_practices_customer_journey_map.py` | Customer journey map — stages, touchpoints, pain points, opportunities |
-|| **pm-best-practices-memory-for-coding-sessions** | `_System/Scripts/pm_best_practices_memory_for_coding_sessions.py` | Session memory persistence across coding sessions |
-|| **pm-best-practices-user-personas** | `_System/Scripts/pm_best_practices_user_personas.py` | User personas — name, role, demographics, goals, pain points, quotes |
-|| **pm-best-practices-harshaneel** | `_System/Scripts/pm_best_practices_harshaneel.py` | Harshaneel — PM practices (pre-mortem, competitive analysis, retro) |
-|| **pm-best-practices-humanizer** | `_System/Scripts/pm_best_practices_humanizer.py` | Humanizer — prose "de-slop" / humanization |
-|| **pm-best-practices-slopmonster** | `_System/Scripts/pm_best_practices_slopmonster.py` | Slopmonster — CI gate for AI-generated slop detection |
-|| **pm-best-practices-ste80** | `_System/Scripts/pm_best_practices_ste80.py` | STE80 — PM practices |
-|| **pm-best-practices-farley** | `_System/Scripts/pm_best_practices_farley.py` | Dave Farley — delivery pipelines, automated acceptance gates, trunk-based development |
+| **borg** | `_System/Scripts/borg/cli.py` | Skill-pack digestion — artifact intake/TRUST/ART adapters, record schema ⟨M,R,C,P,T,N,X,E,D⟩, 7 kinds (Role, Skill, Orchestration, Trigger, Policy, Resource, Tool-binding), TRUST scanner, repo layout (§19.1). Phase 1 of skill-pack-digest v25.0. |
+| **pm-best-practices** | `_System/Scripts/pm_best_practices.py` | Kent Beck — Tidy First, TDD loops, simple design, behavior slicing, ADR lifecycle |
+| **pm-best-practices-fowler** | `_System/Scripts/pm_best_practices_fowler.py` | Martin Fowler — refactoring catalog, smell→refactor map, metrics, DI pack, ADR lifecycle |
+| **pm-best-practices-martin** | `_System/Scripts/pm_best_practices_martin.py` | Robert C. Martin — Clean Code rules, SOLID, Clean Architecture layers, ADR lifecycle |
+| **pm-best-practices-feathers** | `_System/Scripts/pm_best_practices_feathers.py` | Michael Feathers — characterization tests, seams & dependency breaking, legacy change algorithms |
+| **pm-best-practices-freeman-pryce** | `_System/Scripts/pm_best_practices_freeman_pryce.py` | Freeman & Pryce — GOOS object design, outside-in TDD, iterative design |
+| **pm-best-practices-farley** | `_System/Scripts/pm_best_practices_farley.py` | Dave Farley — delivery pipelines, automated acceptance gates, trunk-based development |
+| **pm-best-practices-meyer** | `_System/Scripts/pm_best_practices_meyer.py` | Bertrand Meyer — Design by Contract, Command-Query Separation, Open/Closed Principle |
+| **pm-best-practices-kerievsky** | `_System/Scripts/pm_best_practices_kerievsky.py` | Joshua Kerievsky — Strategic Refactoring / Refactoring to Patterns |
+| **pm-best-practices-create-prd** | `_System/Scripts/pm_best_practices_create_prd.py` | PRD generator — eight-section product requirement document |
+| **pm-best-practices-sprint-planning** | `_System/Scripts/pm_best_practices_sprint_planning.py` | Sprint planning — sprint goal, backlog selection, capacity planning |
+| **pm-best-practices-user-stories** | `_System/Scripts/pm_best_practices_user_stories.py` | User stories — Three Cs + INVEST format |
+| **pm-best-practices-product-strategy** | `_System/Scripts/pm_best_practices_product_strategy.py` | Product strategy — vision, value prop, business model, monetization |
+| **pm-best-practices-opportunity-solution-tree** | `_System/Scripts/pm_best_practices_opportunity_solution_tree.py` | Opportunity solution tree — outcome → opportunities → solutions → experiments |
+| **pm-best-practices-competitive-analysis** | `_System/Scripts/pm_best_practices_competitive_analysis.py` | Competitive analysis — SWOT, differentiation gap, market positioning |
+| **pm-best-practices-retro** | `_System/Scripts/pm_best_practices_retro.py` | Sprint retrospective — went well, could improve, action items |
+| **pm-best-practices-pre-mortem** | `_System/Scripts/pm_best_practices_pre_mortem.py` | Pre-mortem analysis — Tiger/Paper Tiger/Elephant classification |
+| **pm-best-practices-market-sizing** | `_System/Scripts/pm_best_practices_market_sizing.py` | Market sizing — TAM, SAM, SOM, growth rate, key players |
+| **pm-best-practices-market-segments** | `_System/Scripts/pm_best_practices_market_segments.py` | Market segmentation — segment name, description, size, needs, pain points |
+| **pm-best-practices-ab-test-planner** | `_System/Scripts/pm_best_practices_ab_test_planner.py` | A/B test planner — hypothesis, variants, metrics, audience, sample size |
+| **pm-best-practices-sentiment-analysis** | `_System/Scripts/pm_best_practices_sentiment_analysis.py` | Sentiment analysis — source, sentiment, score, themes, mentions |
+| **pm-best-practices-user-segmentation** | `_System/Scripts/pm_best_practices_user_segmentation.py` | User segmentation — segment name, description, size, demographics |
+| **pm-best-practices-brainstorm-ideas** | `_System/Scripts/pm_best_practices_brainstorm_ideas.py` | Idea generation — title, problem, audience, value prop, feasibility |
+| **pm-best-practices-epic-progress-report** | `_System/Scripts/pm_best_practices_epic_progress_report.py` | Epic progress report — epic name, goal, features, completion %, blockers |
+| **pm-best-practices-customer-journey-map** | `_System/Scripts/pm_best_practices_customer_journey_map.py` | Customer journey map — stages, touchpoints, pain points, opportunities |
+| **pm-best-practices-memory-for-coding-sessions** | `_System/Scripts/pm_best_practices_memory_for_coding_sessions.py` | Session memory persistence across coding sessions |
+| **pm-best-practices-user-personas** | `_System/Scripts/pm_best_practices_user_personas.py` | User personas — name, role, demographics, goals, pain points, quotes |
+| **pm-best-practices-harshaneel** | `_System/Scripts/pm_best_practices_harshaneel.py` | Harshaneel — PM practices (pre-mortem, competitive analysis, retro) |
+| **pm-best-practices-humanizer** | `_System/Scripts/pm_best_practices_humanizer.py` | Humanizer — prose "de-slop" / humanization |
+| **pm-best-practices-slopmonster** | `_System/Scripts/pm_best_practices_slopmonster.py` | Slopmonster — CI gate for AI-generated slop detection |
+| **pm-best-practices-ste80** | `_System/Scripts/pm_best_practices_ste80.py` | STE80 — PM practices |
+| **pm-best-practices-subagent-delegation** | `_System/Scripts/pm_best_practices_subagent_delegation.py` | Subagent delegation — role, context handoff, verification, status; sub-call / cost / depth caps with a `check` gate (records and gates only, spawns nothing) |
+| **pm-best-practices-multimodal-intake** | `_System/Scripts/pm_best_practices_multimodal_intake.py` | Multimodal intake — optional OCR / ASR / vision handoff, with an OpenAI-compatible endpoint adapter (vLLM, SGLang, Ollama, llama.cpp) |
+| **pm-best-practices-flow-metrics-interpreter** | `_System/Scripts/pm_best_practices_flow_metrics_interpreter.py` | Flow metrics interpretation — cycle time, lead time, throughput, WIP, flow efficiency |
+| **pm-best-practices-martin-review** | `_System/Scripts/pm_best_practices_martin_review.py` | Robert C. Martin code review — SOLID review candidates and import-graph layering (cycles, instability); read-only heuristics |
+| **pm-best-practices-metz** | `_System/Scripts/pm_best_practices_metz.py` | Sandi Metz — size rules (class ≤100 lines, method ≤5, ≤4 params) and duplication grouping with the rule of three |
+| **pm-best-practices-vernon-young** | `_System/Scripts/pm_best_practices_vernon_young.py` | Vernon & Young — DDD and event-sourcing review: event/command naming, immutability, state outside handlers, bounded-context imports |
+| **pm-best-practices-tune** | `_System/Scripts/pm_best_practices_tune.py` | Nick Tune — core-domain prioritization: human-rated subdomains ranked, challenged by git churn × complexity hotspots |
+| **pm-best-practices-approval** | `_System/Scripts/pm_best_practices_approval.py` | Bache & Falco — approval / golden-master testing: scrubbers, flaky-output refusal, secret guard, human-approved diffs |
+| **pm-best-practices-seemann** | `_System/Scripts/pm_best_practices_seemann.py` | Mark Seemann — cognitive load (complexity, length, width) and DI composition (over-injection, service locator, control freak) |
+| **pm-best-practices-wlaschin** | `_System/Scripts/pm_best_practices_wlaschin.py` | Scott Wlaschin — error-handling shape, annotation coverage, boolean/Optional state clusters; conventions lint, not compile-time checking |
+| **pm-best-practices-belshee** | `_System/Scripts/pm_best_practices_belshee.py` | Arlo Belshee — naming quality, extract/inline proposals, rename-plan checklist; detect and propose only, never edits source |
+| **pm-best-practices-hill** | `_System/Scripts/pm_best_practices_hill.py` | GeePaw Hill — micro-commit sizing and slicing proposals for uncommitted work; read-only git analysis |
 
 Each skill is also available as a GitHub Agent in `.github/agents/` — reference them as `@hermes-brain <skill-name>`.
 
