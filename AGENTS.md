@@ -69,6 +69,8 @@ If it doesn't exit 0, the change isn't done — fix it before committing, not af
 | **tune** | `_System/Scripts/pm_best_practices_tune.py` | Nick Tune core-domain prioritization — human-rated subdomains (differentiation × complexity) classified and ranked, plus git churn × complexity hotspot evidence that challenges the ratings (chart, hotspots, prioritize, adr, stats) |
 | **approval** | `_System/Scripts/pm_best_practices_approval.py` | Bache & Falco approval / golden-master testing — capture file or command output, scrub volatile data, refuse flaky or secret-bearing snapshots, human-approved diffs (capture, combos, verify, approve, list, scrubbers) |
 | **seemann** | `_System/Scripts/pm_best_practices_seemann.py` | Mark Seemann cognitive load and DI composition — complexity/length/width limits, constructor over-injection, service locator, control freak; review candidates only (cognitive, di, adr, stats) |
+| **wlaschin** | `_System/Scripts/pm_best_practices_wlaschin.py` | Scott Wlaschin error and type conventions — swallowed/bare exceptions, error-as-None, mixed returns, annotation coverage, Any, boolean-flag and Optional clusters; lint of conventions, not compile-time type checking (errors, types, states, adr, stats) |
+| **belshee** | `_System/Scripts/pm_best_practices_belshee.py` | Arlo Belshee naming — placeholder, generic, short, numbered and misleading names, extract-method and inline-variable proposals, rename-plan checklist; detect and propose only, never edits source (names, proposals, rename-plan, adr, stats) |
 | **customer-journey-map** | `_System/Scripts/pm_best_practices_customer_journey_map.py` | Customer journey map — stages, touchpoints, pain points, opportunities (journey-map, adr, stats) |
 
 ## Sub-Skill Hierarchies (v1.37–v1.44)
