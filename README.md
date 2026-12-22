@@ -19,11 +19,14 @@ other notes.
 [![Live Website](https://img.shields.io/badge/Showcase-Live%20Website-7C3AED.svg)](https://mistrysiddh.github.io/hermes-brain-template/)
 [![Lint Scripts](https://github.com/mistrysiddh/hermes-brain-template/actions/workflows/lint.yml/badge.svg)](https://github.com/mistrysiddh/hermes-brain-template/actions/workflows/lint.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Latest release](https://img.shields.io/github/v/release/mistrysiddh/hermes-brain-template?label=release)](https://github.com/mistrysiddh/hermes-brain-template/releases/latest)
 [![GitHub Stars](https://img.shields.io/github/stars/mistrysiddh/hermes-brain-template?style=social)](https://github.com/mistrysiddh/hermes-brain-template/stargazers)
 
 ![Hermes Brain graph view](assets/graph-view-screenshot.png)
 
 [![Hermes Brain Install Video](https://img.youtube.com/vi/2cXrS1IWsSw/0.jpg)](https://youtu.be/2cXrS1IWsSw?si=hktew9KHCpGdLgE7)
+
+**Contents:** [Try it](#-try-it-in-60-seconds-verifiable) · [What's inside](#whats-inside) · [Quick start](#quick-start) · [Agent skills](#-agent-skills) · [Roadmap](#roadmap) · [FAQ](#faq) · [Security notes](#security-notes) · [Verification](#-trust-through-verification) · [Contributing](#contributing) · [Contributors](#-contributors)
 
 ## 🚀 Try it in 60 Seconds (Verifiable)
 
@@ -96,9 +99,9 @@ The vault is structured according to the **PARA Method** (Projects, Areas, Resou
 - **`Dashboard.md` & `_System/Canvases/Dashboard-Beta.md`** — Live command centers providing immediate visibility into active projects, token telemetry, archiver health, recent sessions, and skill analytics.
 - Preconfigured Obsidian plugins: **Dataview**, **Smart Connections**, **Local REST API**, **Kanban**, plus two bundled themes — **Tokyo Night** and **Nemoclaw**.
 
-This repo ships as a **template only** — no personal data, chat history, or
-API keys are included. See [SETUP.md](SETUP.md) for the full breakdown of
-what was intentionally left out.
+This repo is **meant to be a template**: don't commit personal data, chat history, or API keys to it. See
+[SETUP.md](SETUP.md) for the breakdown of what is intentionally left out, and the
+[Security notes](#security-notes) below.
 
 ## Quick start
 
@@ -226,7 +229,7 @@ This creates a temporary vault at `/tmp/hermes-brain-trial` that you can open in
 
 ## 🤖 Agent Skills
 
-This repo ships with **32+ multi-harness agent skills** in `_System/Scripts/`. Each accepts `--vault <path>`, runs in `--dry-run` mode by default, and is stdlib-only with a built-in `--test` suite.
+This repo ships with **57 agent skills** in `_System/Scripts/` (the table below; counted from the table itself). Skills are meant to follow one convention: `--vault <path>`, `--dry-run` by default, `--apply` to write, stdlib-only, and a built-in `--test` suite. The **41 PM Best Practices skills** are checked together with `python _System/Scripts/verify_pm_skills.py --vault .`.
 
 | Agent | File | Purpose |
 |-------|------|---------|
@@ -290,6 +293,45 @@ This repo ships with **32+ multi-harness agent skills** in `_System/Scripts/`. E
 
 Each skill is also available as a GitHub Agent in `.github/agents/` — reference them as `@hermes-brain <skill-name>`.
 
+## Roadmap
+
+Direction, not promises: **no dates**. Every item links to the issue or discussion it comes from, and the status notes say what is *actually* done. Last reviewed 2026-12-23.
+
+### Open requests
+
+| Issue | Topic | Label |
+|---|---|---|
+| [#44](https://github.com/mistrysiddh/hermes-brain-template/issues/44) | PM best practices (suite) | — |
+| [#37](https://github.com/mistrysiddh/hermes-brain-template/issues/37) | ADHD support | help wanted |
+| [#36](https://github.com/mistrysiddh/hermes-brain-template/issues/36) | Iterative revision and critique loops | question |
+| [#35](https://github.com/mistrysiddh/hermes-brain-template/issues/35) | One-page self-setup guide (OmniRoute) | documentation |
+| [#34](https://github.com/mistrysiddh/hermes-brain-template/issues/34) | Inclusion of all mental models | — |
+| [#32](https://github.com/mistrysiddh/hermes-brain-template/issues/32) | Advanced `borg` skill update | — |
+| [#29](https://github.com/mistrysiddh/hermes-brain-template/issues/29) | Smart memory and RAG | — |
+
+[#44](https://github.com/mistrysiddh/hermes-brain-template/issues/44) is the umbrella for the PM Best Practices work. v1.73.0 shipped all 8 authors from [Discussion #40](https://github.com/mistrysiddh/hermes-brain-template/discussions/40); the follow-ups are below.
+
+### Open discussions and what is (not) done
+
+| Discussion | Status |
+|---|---|
+| [#40](https://github.com/mistrysiddh/hermes-brain-template/discussions/40) Refactoring frameworks | 8 of 8 author skills shipped as **heuristic analysers**. Still to do: check the thresholds against the original sources (Seemann's numbers and Tune's quadrants especially) and add the distributed-transactions half of Vernon and Young (sagas, outbox, idempotency) |
+| [#28](https://github.com/mistrysiddh/hermes-brain-template/discussions/28) Recursive Language Models | Sub-call, cost and depth caps shipped in `subagent-delegation` (v1.73.0). Trying the reference RLM implementation is **not started**: it needs a capable local model |
+| [#45](https://github.com/mistrysiddh/hermes-brain-template/discussions/45) Hermes vs OpenCode vs mini-swe-agent | `multimodal-intake` has an OpenAI-compatible endpoint adapter, tested only against a stand-in server. Next: try it against a real OCR/ASR model |
+| [#46](https://github.com/mistrysiddh/hermes-brain-template/discussions/46) Humanizers / de-slop | `humanizer` and `slopmonster` skills exist; discussion still open |
+| [#55](https://github.com/mistrysiddh/hermes-brain-template/discussions/55) CCCM as a 2x2 | Open. **Nothing built yet** |
+| [#65](https://github.com/mistrysiddh/hermes-brain-template/discussions/65) Soul cloning | Open. A design answer was posted (untested reasoning). **Nothing built yet** |
+
+### Maintenance (found while auditing this README)
+
+- **Self-critique scanner:** it flags test fixtures (a private-key header string, a dummy key) and a public SSH key as "critical". Teach it to skip those, then review the remaining hardcoded-path warnings.
+- **Duplicate script names:** 3 names exist in both `_System/Scripts/` and `_System/Scripts/features/experimental/`, with different content. Decide which copy is canonical.
+- **Verification coverage:** only the PM skills have an aggregate sweep (`verify_pm_skills.py`). Extend it to the rest.
+- **Repo hygiene:** review which archive files are tracked by git (see [Security notes](#security-notes)), and keep `VERSION` in step with release tags. [#9](https://github.com/mistrysiddh/hermes-brain-template/issues/9) is an unfilled issue-template stub.
+- **Docs:** `docs/CHANGELOG.md` stops at v1.21.0. [GitHub Releases](https://github.com/mistrysiddh/hermes-brain-template/releases) are the source of truth.
+
+Want to take one? Comment on the issue first so work isn't duplicated.
+
 ## Requirements
 
 - [Obsidian](https://obsidian.md) (free)
@@ -337,15 +379,17 @@ Open a [Discussion](https://github.com/mistrysiddh/hermes-brain-template/discuss
 - Run only **one** session-archiving cron job per vault — concurrent writers
   to `Daily/manifest.jsonl` will race and corrupt the index.
 
-## 🔍 ECC Vault Self-Critique — 0 Findings
+## 🔍 Vault Self-Critique
 
-The vault passes its own self-audit with **0 findings**. Run the check anytime:
+Run the audit anytime (it makes no changes in `--dry-run` mode):
 
 ```bash
 python _System/Scripts/self_critique.py --vault . --dry-run all
 ```
 
-The self-critique scanner checks for: broken wikilinks, missing frontmatter, hardcoded vault paths, secret exposure, and orphaned canvases. All scripts are stdlib-only with built-in `--test` suites.
+It checks for broken wikilinks, missing frontmatter, hardcoded vault paths, secret exposure, and orphaned canvases. Reports are written to `04-Archives/Audit-Reports/`.
+
+**Last run (2026-12-23): 18 findings.** Four were flagged "critical" for secret exposure. On inspection none is a real credential: three are test fixtures in scripts (a private-key header string, a dummy key, an `API_KEY=` line the scanner's own test writes) and one is an SSH *public* key. The other 14 are medium "hardcoded path" warnings that have not been reviewed yet. The scanner's false positives are on the [Roadmap](#roadmap).
 
 ## Vault Structure
 
@@ -482,7 +526,7 @@ Every claim in this README is **verifiable by you** in <5 minutes:
 | "Installers preserve profiles" | 1. Edit `02-Areas/User-Profile.md` 2. Re-run installer 3. `git diff` shows no changes |
 | "Install is healthy" | `./_System/Scripts/Installers/verify_install.sh` (Windows: `verify_install.ps1`) → all checks pass |
 | "Graph view uses color-coding" | Open vault → Graph view → note colors match folder colors in file explorer      |
-| "Zero personal data in template" | `grep -r "mistrysiddh\|100\.93\.0\.4\|@hermes-brain-general" .` → returns only docs/links |
+| "The PM Best Practices skills pass their own tests" | `python _System/Scripts/verify_pm_skills.py --vault .` → `Results: 41/41 passed` |
 
 **You run these checks → you trust the template.**
 
@@ -493,16 +537,21 @@ MIT — see [LICENSE](LICENSE). Use, fork, and adapt freely.
 
 ## Contributing
 
-Issues and PRs welcome — especially more platform-specific install fixes,
-additional Obsidian plugin recipes, or extra automation scripts.
-[Discussions](https://github.com/mistrysiddh/hermes-brain-template/discussions)
-are enabled if you'd rather ask a question first — start with the
-[welcome post](https://github.com/mistrysiddh/hermes-brain-template/discussions/1).
-See [CODE_OF_CONDUCT.md](docs/CODE_OF_CONDUCT.md) for community guidelines.
+Issues and PRs welcome, especially more platform-specific install fixes, additional Obsidian plugin recipes, or extra automation scripts. Start with [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) and the [Code of Conduct](docs/CODE_OF_CONDUCT.md). [Discussions](https://github.com/mistrysiddh/hermes-brain-template/discussions) are enabled if you'd rather ask first; start with the [welcome post](https://github.com/mistrysiddh/hermes-brain-template/discussions/1).
+
+Before opening a PR, run the self-test of any script you touched (`python <script> --vault . --test`) and, for PM skills, `python _System/Scripts/verify_pm_skills.py --vault .`. Release history lives on [GitHub Releases](https://github.com/mistrysiddh/hermes-brain-template/releases).
 
 ## 🤝 Contributors
 
+Counts are from the GitHub API on 2026-12-23 (commits, issues and PRs on this repository).
+
 | Contributor | GitHub | Contribution |
 |-------------|--------|--------------|
-| Siddh Mistry | [@mistrysiddh](https://github.com/mistrysiddh) | Creator & maintainer — Hermes Brain template, scripts, docs, website |
-| TomLucidor | [@TomLucidor](https://github.com/TomLucidor) | Feature proposals: multi-harness agent skills, smart auto-remediation, structured deep research, wisdom digestion (Satori), version control & synthesis tracking (via GitHub issue #11) |
+| Siddh Mistry | [@mistrysiddh](https://github.com/mistrysiddh) | Creator and maintainer: 591 commits across the template, scripts, docs, website and releases |
+| TomLucidor | [@TomLucidor](https://github.com/TomLucidor) | The most active outside contributor: **18 feature issues** (7 still open) and **8 discussion threads**. Proposed skill packs for education, OpenAlex and Inciteful.XYZ support, "System One" and smart memory, the `borg` skill, readability metrics, skill-quality checking, and the PM Best Practices suite, plus the original proposals in issue #11 |
+| roli-lpci | [@roli-lpci](https://github.com/roli-lpci) | PR [#64](https://github.com/mistrysiddh/hermes-brain-template/pull/64) (merged): restored the skill quality checker on Python 3.11 |
+| lookmomnohands | [@lookmomnohands](https://github.com/lookmomnohands) | Reported and proposed fixes for two portability bugs: the Kanban board file Obsidian could not open ([#42](https://github.com/mistrysiddh/hermes-brain-template/issues/42)) and bash 3.2 / macOS installer compatibility ([#43](https://github.com/mistrysiddh/hermes-brain-template/issues/43)) |
+
+**Built with AI assistance:** the PM Best Practices analysers added in v1.73.0 were written by *Nisha*, the maintainer's Hermes Agent persona (an AI), at the maintainer's direction.
+
+Dependabot's automated dependency PRs are not listed. If you've contributed and are missing from this table, open an issue and it will be added.
