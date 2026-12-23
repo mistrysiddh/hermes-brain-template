@@ -472,6 +472,8 @@ def lint_commits(commits: list[dict[str, Any]], variant: str, max_lines: int, le
 
 def commits_report(repo: Path, variant: str, max_lines: int, max_count: int, since: str | None,
                    ref: str, numstat: bool = True) -> dict[str, Any]:
+    if not repo.exists():
+        return {"error": f"path does not exist: {repo}"}
     code, top = git_ro(repo if repo.is_dir() else repo.parent, "rev-parse", "--show-toplevel")
     if code != 0:
         return {"error": f"not a git repository (or git unavailable): {top[:200]}"}
@@ -813,6 +815,7 @@ def cmd_test() -> int:
             import subprocess as sp
             sp.run(["git", "-C", str(e), "init", "-q"], check=True)
             assert lint(e).get("error") or lint(e)["commits"] == 0
+            assert "does not exist" in lint(d / "nope").get("error", ""), "a missing path inside a repo must not fall back to the repo"
             assert "not a git repository" in lint(tmp / "no_such_dir_x").get("error", "") or "error" in lint(tmp)
 
         def t_commits_no_numstat():

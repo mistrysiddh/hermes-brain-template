@@ -8,6 +8,23 @@ enforce any of these practices (e.g. a printed "cyclomatic_complexity: <10" is a
 To analyse real code use the analyser skills: metz, martin-review, seemann, wlaschin, belshee,
 vernon-young, tune, hill.
 
+EXCEPTION: the `dora` subcommand IS an analyser. It reads a git repository (read-only: for-each-ref, log
+and rev-parse only) and measures two of the DORA keys from tags: deployment frequency and lead time for
+changes. What it cannot do, stated up front:
+  * A TAG IS ONLY A PROXY FOR A DEPLOYMENT. It fits a repo that ships by tag (a template, a library, a
+    CLI). For a service with its own deploy pipeline the real deploy times live in that pipeline, not here.
+  * Deploy time is the annotated tag's date, or the tagged commit's date for a lightweight tag.
+  * Lead time is tag time minus commit time for each non-merge commit new in that release. The first tag
+    has no earlier tag to diff against, so it contributes no lead times. Commit dates can be rewritten
+    (rebase, amend); a commit dated after its tag is excluded and counted, not silently clamped.
+  * Change failure rate, failed-deployment recovery time and deployment rework rate are NOT measurable
+    from git. They need incident or deploy-outcome data; the tool prints "not measurable", never a number.
+    The revert count it shows is a weak hint only, and many failures are fixed forward without a revert.
+  * Only tags present in the local clone count (releases created on GitHub need `git fetch --tags`).
+  * A first tag after a long untagged history, or tags added in bulk afterwards, dominates the median;
+    the report warns when one release holds over 30% of the commits.
+  * The performance bands are approximate and come from memory of the DORA reports; check the current report.
+
 Implements practices from the PM Skill-Feature Tree (Issue #44), Dave Farley row:
 - Continuous Delivery & delivery pipelines
 - Automated acceptance gates
@@ -24,8 +41,11 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+import fnmatch
 import hashlib
 import json
+import statistics
+import subprocess
 
 
 # ── Data models ──────────────────────────────────────────────────────────────
@@ -300,10 +320,148 @@ def parse_args() -> argparse.Namespace:
     p_adr.add_argument("--consequences", help="Consequences")
     p_adr.add_argument("--alternatives", help="Alternatives considered")
 
+    # dora
+    p_dora = sub.add_parser("dora", help="DORA deployment frequency and lead time from git tags (read-only)")
+    p_dora.add_argument("--repo", default=".", help="git repository (or a path inside one)")
+    p_dora.add_argument("--tag-pattern", default="*", help="glob for the tags that count as deployments, e.g. 'v*'")
+    p_dora.add_argument("--max-tags", type=int, default=200)
+    p_dora.add_argument("--since-days", type=int, help="only releases within this many days of the latest one")
+    p_dora.add_argument("--json", action="store_true")
+
     # stats
     sub.add_parser("stats", help="Show PM best practices stats")
 
     return parser.parse_args()
+
+
+# ── dora: delivery metrics from git tags (read-only) ─────────────────────────
+GIT_READ_ONLY = {"for-each-ref", "log", "rev-parse"}
+DAY = 86400
+
+
+def git_ro(repo: Path, *args: str) -> tuple[int, str]:
+    """Read-only git helper: refuses anything but for-each-ref, log and rev-parse."""
+    assert args[0] in GIT_READ_ONLY, f"refusing non-read-only git command: {args[0]}"
+    try:
+        r = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, timeout=120)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return 127, str(exc)
+    return r.returncode, (r.stdout if r.returncode == 0 else r.stderr.strip())
+
+
+def _band(value: float, limits: list[float], names: tuple[str, ...]) -> str:
+    for lim, name in zip(limits, names):
+        if value <= lim:
+            return name
+    return names[-1]
+
+
+def _pct(values: list[float], q: float) -> float:
+    v = sorted(values)
+    return v[min(len(v) - 1, int(round(q * (len(v) - 1))))]
+
+
+def dora_report(repo: Path, pattern: str = "*", max_tags: int = 200, since_days: int | None = None) -> dict[str, Any]:
+    if not repo.exists():
+        return {"error": f"path does not exist: {repo}"}
+    code, top = git_ro(repo if repo.is_dir() else repo.parent, "rev-parse", "--show-toplevel")
+    if code != 0:
+        return {"error": f"not a git repository (or git unavailable): {top[:200]}"}
+    root = Path(top.strip())
+    code, out = git_ro(root, "for-each-ref", "--sort=creatordate", "--format=%(refname:short)%09%(creatordate:unix)", "refs/tags")
+    if code != 0:
+        return {"error": f"git for-each-ref failed: {out[:200]}"}
+    tags = []
+    for line in out.splitlines():
+        name, _, ts = line.partition("\t")
+        if name and ts.isdigit() and fnmatch.fnmatch(name, pattern):
+            tags.append((name, int(ts)))
+    res: dict[str, Any] = {"repo": str(root), "pattern": pattern, "tags_matched": len(tags)}
+    if not tags:
+        res["note"] = "no tags match, so there are no deployment events to measure; tag your releases or pass --tag-pattern"
+        return res
+    tags = tags[-max_tags:]
+    if since_days is not None:
+        cutoff = tags[-1][1] - since_days * DAY
+        tags = [t for t in tags if t[1] >= cutoff]
+    # deployment frequency
+    times = [t for _, t in tags]
+    gaps = [(b - a) / DAY for a, b in zip(times, times[1:])]
+    span_days = (times[-1] - times[0]) / DAY if len(times) > 1 else 0.0
+    freq: dict[str, Any] = {"releases": len(tags), "first": tags[0][0], "last": tags[-1][0], "span_days": round(span_days, 1)}
+    if gaps:
+        med = statistics.median(gaps)
+        freq.update({"median_gap_days": round(med, 2), "longest_gap_days": round(max(gaps), 1),
+                     "releases_per_week": round(len(gaps) / (span_days / 7), 2) if span_days > 0 else None,
+                     "band": _band(med, [1, 7, 31], ("daily or better", "weekly", "monthly", "less than monthly"))})
+    # lead time for changes and revert hint
+    leads: list[float] = []
+    per_release: list[dict[str, Any]] = []
+    excluded = reverts = commits_n = 0
+    for (prev, _), (name, ts) in zip(tags, tags[1:]):
+        code, log = git_ro(root, "log", "--no-merges", "--format=%ct%x1f%s", f"{prev}..{name}")
+        if code != 0:
+            return {"error": f"git log {prev}..{name} failed: {log[:200]}"}
+        rel = []
+        for line in log.splitlines():
+            ct, _, subj = line.partition("\x1f")
+            if not ct.isdigit():
+                continue
+            commits_n += 1
+            reverts += subj.startswith("Revert ")
+            if int(ct) > ts:
+                excluded += 1
+                continue
+            rel.append((ts - int(ct)) / DAY)
+        leads += rel
+        per_release.append({"tag": name, "commits": len(log.splitlines()),
+                            "median_lead_days": round(statistics.median(rel), 2) if rel else None})
+    lead: dict[str, Any] = {"commits_measured": len(leads), "excluded_dated_after_tag": excluded}
+    if leads:
+        med = statistics.median(leads)
+        lead.update({"median_days": round(med, 2), "p90_days": round(_pct(leads, 0.9), 2),
+                     "band": _band(med, [1, 7, 31], ("under a day", "under a week", "under a month", "a month or more")),
+                     "slowest_releases": sorted((r for r in per_release if r["median_lead_days"] is not None),
+                                                key=lambda r: -r["median_lead_days"])[:3]})
+        big = max(per_release, key=lambda r: r["commits"])
+        if len(per_release) >= 3 and big["commits"] > 0.3 * commits_n:
+            lead["dominated_by"] = {"tag": big["tag"], "commits": big["commits"], "share": round(big["commits"] / commits_n, 2)}
+    else:
+        lead["note"] = "need at least two matching tags with new commits between them"
+    res.update({"deployment_frequency": freq, "lead_time": lead,
+                "revert_hint": {"reverts": reverts, "of_commits": commits_n,
+                                "caveat": "a weak hint, not the change failure rate; most failures are fixed forward"},
+                "not_measurable_from_git": ["change failure rate", "failed deployment recovery time", "deployment rework rate"]})
+    return res
+
+
+def render_dora(r: dict[str, Any]) -> str:
+    if "error" in r:
+        return f"Error: {r['error']}\n"
+    L = [f"# DORA keys from git tags — {r['repo']}", "", f"tags matching {r['pattern']!r}: {r['tags_matched']}"]
+    if "note" in r:
+        return "\n".join(L + ["", r["note"]]) + "\n"
+    f, ld = r["deployment_frequency"], r["lead_time"]
+    L += ["", f"deployment frequency: {f['releases']} releases, {f['first']} to {f['last']} over {f['span_days']} days"]
+    if "median_gap_days" in f:
+        L.append(f"  median gap {f['median_gap_days']} days, longest {f['longest_gap_days']} days, "
+                 f"{f['releases_per_week']} per week  (rough band: {f['band']})")
+    L.append("lead time for changes: " + (f"median {ld['median_days']} days, p90 {ld['p90_days']} days over "
+             f"{ld['commits_measured']} commits  (rough band: {ld['band']})" if "median_days" in ld else ld.get("note", "n/a")))
+    if ld.get("excluded_dated_after_tag"):
+        L.append(f"  {ld['excluded_dated_after_tag']} commit(s) dated after their tag were excluded (rewritten dates?)")
+    if "dominated_by" in ld:
+        dd = ld["dominated_by"]
+        L.append(f"  WARNING: {dd['tag']} holds {dd['commits']} commits ({dd['share']:.0%} of all); a first tag after a long untagged "
+                 "history or bulk tagging skews the median. Try --since-days or read the per-release lines.")
+    for x in ld.get("slowest_releases", []):
+        L.append(f"  slow release: {x['tag']} median {x['median_lead_days']} days ({x['commits']} commits)")
+    h = r["revert_hint"]
+    L += ["", f"revert commits: {h['reverts']} of {h['of_commits']} ({h['caveat']})",
+          "not measurable from git: " + ", ".join(r["not_measurable_from_git"]),
+          "tags are read from this clone only; run `git fetch --tags` first if releases were made on the remote",
+          "", "A tag is a proxy for a deployment, and the bands are approximate. Review candidates only."]
+    return "\n".join(L) + "\n"
 
 
 def cmd_test() -> int:
@@ -403,6 +561,73 @@ def cmd_test() -> int:
     finally:
         shutil.rmtree(vault)
 
+    # ── dora ──
+    def _mk(events):
+        import subprocess as sp, tempfile as tf
+        d = Path(tf.mkdtemp())
+        def g(*a, when=None):
+            env = dict(__import__("os").environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
+            if when is not None:
+                env["GIT_AUTHOR_DATE"] = env["GIT_COMMITTER_DATE"] = f"@{when} +0000"
+            sp.run(["git", "-C", str(d), "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", *a], check=True, capture_output=True, env=env)
+        g("init", "-q")
+        for i, (kind, arg, when) in enumerate(events):
+            if kind == "c":
+                (d / f"f{i}.txt").write_text(str(i))
+                g("add", "-A"); g("commit", "-q", "-m", arg, when=when)
+            else:
+                g("tag", "-a", arg, "-m", arg, when=when)
+        return d
+    T0, D = 1_700_000_000, 86400
+    try:
+        d = _mk([("c", "one", T0), ("c", "two", T0 + D), ("t", "v1", T0 + 2 * D), ("c", "three", T0 + 3 * D), ("c", "four", T0 + 4 * D),
+                 ("c", "Revert \"four\"", T0 + 4 * D + 3600), ("t", "v2", T0 + 5 * D), ("t", "nightly", T0 + 5 * D + 60)])
+        r = dora_report(d, "v*")
+        assert r["tags_matched"] == 2 and r["deployment_frequency"]["median_gap_days"] == 3.0, r
+        assert r["lead_time"]["median_days"] == 1.0 and r["lead_time"]["commits_measured"] == 3, r["lead_time"]
+        assert r["revert_hint"] == {"reverts": 1, "of_commits": 3, "caveat": r["revert_hint"]["caveat"]}, r["revert_hint"]
+        assert dora_report(d, "*")["tags_matched"] == 3
+        assert "change failure rate" in render_dora(r) and "not measurable" in render_dora(r)
+        print("  ✅ dora: frequency, median lead time and revert hint match hand-computed values; tag pattern filters")
+        passed += 1
+    except Exception as exc:
+        print(f"  ❌ dora values: {exc!r}"); failed += 1
+    try:
+        d = _mk([("c", "a", T0), ("t", "v1", T0 + D), ("c", "late", T0 + 9 * D), ("c", "b", T0 + 2 * D), ("t", "v2", T0 + 3 * D)])
+        r = dora_report(d)
+        assert r["lead_time"]["excluded_dated_after_tag"] == 1 and r["lead_time"]["commits_measured"] == 1, r["lead_time"]
+        assert dora_report(_mk([("c", "a", T0)]))["tags_matched"] == 0
+        assert "no tags match" in render_dora(dora_report(_mk([("c", "a", T0)])))
+        assert "error" in dora_report(Path(tempfile.gettempdir()) / "no_such_dir_dora")
+        d4 = _mk([("c", "a", T0), ("t", "v1", T0 + D)] + [("c", f"big{i}", T0 + D + i) for i in range(6)] + [("t", "v2", T0 + 10 * D), ("c", "x", T0 + 11 * D), ("t", "v3", T0 + 12 * D), ("c", "y", T0 + 13 * D), ("t", "v4", T0 + 14 * D)])
+        r4 = dora_report(d4)
+        assert r4["lead_time"]["dominated_by"]["tag"] == "v2" and "WARNING" in render_dora(r4), r4["lead_time"]
+        assert "dominated_by" not in dora_report(_mk([("c", "a", T0), ("t", "v1", T0 + D), ("c", "b", T0 + 2 * D), ("t", "v2", T0 + 3 * D)]))["lead_time"]
+        print("  ✅ dora: commit dated after its tag is excluded and counted; no tags and no repo handled")
+        passed += 1
+    except Exception as exc:
+        print(f"  ❌ dora edges: {exc!r}"); failed += 1
+    try:
+        import subprocess as sp
+        d = _mk([("c", "a", T0), ("t", "v1", T0 + D)])
+        (d / "dirty").write_text("x")
+        h = lambda: sp.run(["git", "-C", str(d), "status", "--porcelain"], capture_output=True, text=True).stdout
+        before = h(); dora_report(d)
+        assert h() == before, "repo changed"
+        try:
+            git_ro(d, "tag", "x")
+        except AssertionError:
+            pass
+        else:
+            raise AssertionError("git_ro allowed a write command")
+        out = sp.run([sys.executable, __file__, "--vault", str(d), "dora", "--repo", str(d), "--json"], capture_output=True, text=True)
+        assert out.returncode == 0 and json.loads(out.stdout)["tags_matched"] == 1, out.stdout + out.stderr
+        assert sp.run([sys.executable, __file__, "--vault", str(d), "dora", "--repo", str(d / "nope")], capture_output=True, text=True).returncode == 1
+        print("  ✅ dora: read-only (write commands refused), CLI --json pure, bad repo exits 1")
+        passed += 1
+    except Exception as exc:
+        print(f"  ❌ dora read-only/CLI: {exc!r}"); failed += 1
+
     total = passed + failed
     print(f"\n{'=' * 50}")
     print(f"Results: {passed}/{total} passed, {failed} failed")
@@ -422,7 +647,7 @@ def main() -> int:
 
     if not args.command:
         print(
-            "No command specified. Use: delivery-pipeline, acceptance-gate, trunk-based, adr, stats, or test."
+            "No command specified. Use: delivery-pipeline, acceptance-gate, trunk-based, dora, adr, stats, or test."
         )
         return 1
 
@@ -585,6 +810,11 @@ def main() -> int:
         print("No action specified. Use --list or --add.")
         return 1
 
+    if args.command == "dora":
+        res = dora_report(Path(args.repo).expanduser(), args.tag_pattern, args.max_tags, args.since_days)
+        print(json.dumps(res, indent=2) if args.json else render_dora(res), end="" if not args.json else "\n")
+        return 1 if "error" in res else 0
+
     if args.command == "stats":
         vault = _init_paths(args.vault)
         if not vault:
@@ -599,7 +829,7 @@ def main() -> int:
         print(json.dumps(stats, indent=2))
         return 0
 
-    print("Unknown command. Use: delivery-pipeline, acceptance-gate, trunk-based, adr, stats, or test.")
+    print("Unknown command. Use: delivery-pipeline, acceptance-gate, trunk-based, dora, adr, stats, or test.")
     return 1
 
 
