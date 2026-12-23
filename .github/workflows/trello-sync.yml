@@ -1,0 +1,60 @@
+name: Sync GitHub to Trello
+
+# One-way mirror of issues, pull requests, discussions and their comments into a
+# Trello board. It never writes to GitHub. See _System/Scripts/github_trello_sync.py.
+#
+# Needs three repository secrets (Settings > Secrets and variables > Actions):
+#   TRELLO_KEY, TRELLO_TOKEN, TRELLO_BOARD
+# Until they exist this workflow only prints a notice and succeeds.
+
+on:
+  issues:
+  issue_comment:
+  discussion:
+  discussion_comment:
+  # pull_request_target runs the workflow file from the DEFAULT branch and this job
+  # never checks out or runs pull-request code, so fork PRs cannot reach the secrets.
+  pull_request_target:
+    types: [opened, reopened, closed]
+  schedule:
+    - cron: "41 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+  discussions: read
+
+concurrency:
+  group: trello-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    env:
+      TRELLO_KEY: ${{ secrets.TRELLO_KEY }}
+      TRELLO_TOKEN: ${{ secrets.TRELLO_TOKEN }}
+      TRELLO_BOARD: ${{ secrets.TRELLO_BOARD }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # Comments older than this are never mirrored, so switching the sync on does
+      # not backfill history. Safe to leave as is.
+      COMMENTS_FROM: "2026-12-23T18:50:00Z"
+    steps:
+      - name: Skip when Trello secrets are not set
+        if: ${{ env.TRELLO_KEY == '' || env.TRELLO_TOKEN == '' || env.TRELLO_BOARD == '' }}
+        run: echo "TRELLO_KEY / TRELLO_TOKEN / TRELLO_BOARD not set; nothing to sync."
+      - name: Checkout
+        if: ${{ env.TRELLO_KEY != '' && env.TRELLO_TOKEN != '' && env.TRELLO_BOARD != '' }}
+        uses: actions/checkout@v4
+      - name: Self-test
+        if: ${{ env.TRELLO_KEY != '' && env.TRELLO_TOKEN != '' && env.TRELLO_BOARD != '' }}
+        run: python3 _System/Scripts/github_trello_sync.py --test
+      - name: Sync
+        if: ${{ env.TRELLO_KEY != '' && env.TRELLO_TOKEN != '' && env.TRELLO_BOARD != '' }}
+        env:
+          WINDOW_HOURS: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '30' || '3' }}
+        run: |
+          python3 _System/Scripts/github_trello_sync.py \
+            --repo "$GITHUB_REPOSITORY" --since-hours "$WINDOW_HOURS" --apply

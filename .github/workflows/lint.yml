@@ -127,6 +127,15 @@ jobs:
           set -e
           python3 _System/Scripts/ci/test_generate_changelog.py
 
+  trello-sync-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run github_trello_sync.py self-test
+        run: |
+          set -e
+          python3 _System/Scripts/github_trello_sync.py --test
+
   template-drift-check:
     runs-on: ubuntu-latest
     steps:
