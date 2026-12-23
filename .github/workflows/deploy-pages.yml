@@ -8,10 +8,6 @@ on:
       - "website/**"
       - "index.html"
       - ".github/workflows/deploy-pages.yml"
-      - "_System/Scripts/commit_history_ics.py"
-  schedule:
-    # Daily rebuild so the commit-history calendar feed stays current.
-    - cron: "23 1 * * *"
   workflow_dispatch:
 
 permissions:
@@ -32,19 +28,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
       - name: Setup Pages
         uses: actions/configure-pages@v5
-      - name: Build commit-history calendar feed
-        # Never block the website deploy if the feed fails.
-        continue-on-error: true
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -e
-          python3 _System/Scripts/commit_history_ics.py --test
-          python3 _System/Scripts/commit_history_ics.py --repo . --fetch-releases --out website/calendar/hermes-brain.ics
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
