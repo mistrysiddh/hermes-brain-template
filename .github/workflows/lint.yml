@@ -105,7 +105,7 @@ jobs:
       - name: Run generate_skill_links.py against fixture
         run: |
           set -e
-          python3 _System/Scripts/generate_skill_links.py /tmp/hermes-brain-fixture
+          python3 _System/Scripts/generate_skill_links.py --vault /tmp/hermes-brain-fixture --apply
           test -f /tmp/hermes-brain-fixture/02-Areas/Skills/Skill-to-Chat-Links.md || test -f /tmp/hermes-brain-fixture/Skills-Notes/Skill-to-Chat-Links.md
           echo "generate_skill_links.py: OK, report generated"
 
@@ -136,7 +136,7 @@ jobs:
           HERMES_VAULT_PATH: ${{ github.workspace }}
         run: |
           set -e
-          python3 _System/Scripts/template_drift.py ${{ github.workspace }}
+          python3 _System/Scripts/template_drift.py --vault ${{ github.workspace }}
           echo "template_drift.py: OK"
 
   self-critique-dry-run:
