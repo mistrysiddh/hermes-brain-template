@@ -309,7 +309,7 @@ Direction, not promises: **no dates**. Every item links to the issue or discussi
 | [#32](https://github.com/mistrysiddh/hermes-brain-template/issues/32) | Advanced `borg` skill update | — |
 | [#29](https://github.com/mistrysiddh/hermes-brain-template/issues/29) | Smart memory and RAG | — |
 
-[#44](https://github.com/mistrysiddh/hermes-brain-template/issues/44) is the umbrella for the PM Best Practices work. v1.73.0 shipped all 8 authors from [Discussion #40](https://github.com/mistrysiddh/hermes-brain-template/discussions/40); the follow-ups are below.
+[#44](https://github.com/mistrysiddh/hermes-brain-template/issues/44) is the umbrella for the PM Best Practices work. v1.73.0 shipped all 8 authors from [Discussion #40](https://github.com/mistrysiddh/hermes-brain-template/discussions/40). A first-pass gap review against the PM skill-feature tree (7 of 15 author rows) found only 5 of 352 rows fully covered, and produced 18 tracked issues, [#67](https://github.com/mistrysiddh/hermes-brain-template/issues/67) to [#84](https://github.com/mistrysiddh/hermes-brain-template/issues/84), labelled "[PM gap]". The 8 older author rows (Beck, Fowler, Martin, Feathers, Freeman & Pryce, Meyer, Kerievsky, Farley) have **not** been reviewed yet. New discussion [#66](https://github.com/mistrysiddh/hermes-brain-template/discussions/66) covers skill-forging tools.
 
 ### Open discussions and what is (not) done
 
@@ -327,7 +327,7 @@ Direction, not promises: **no dates**. Every item links to the issue or discussi
 - **Self-critique scanner:** it flags test fixtures (a private-key header string, a dummy key) and a public SSH key as "critical". Teach it to skip those, then review the remaining hardcoded-path warnings.
 - **Duplicate script names:** 3 names exist in both `_System/Scripts/` and `_System/Scripts/features/experimental/`, with different content. Decide which copy is canonical.
 - **Verification coverage:** only the PM skills have an aggregate sweep (`verify_pm_skills.py`). Extend it to the rest.
-- **Repo hygiene:** decide whether to scrub the session transcripts and old profile from git history (untracked, but still in history; see [Security notes](#security-notes)), review the tracked `04-Archives/Research/` notes, and keep `VERSION` in step with release tags. [#9](https://github.com/mistrysiddh/hermes-brain-template/issues/9) is an unfilled issue-template stub.
+- **Repo hygiene:** the session transcripts and old profile are untracked but still in git history (no credentials found in a full-history scan; personal details remain), review the tracked `04-Archives/Research/` notes, and keep `VERSION` in step with release tags. [#9](https://github.com/mistrysiddh/hermes-brain-template/issues/9) is an unfilled issue-template stub.
 - **Docs:** `docs/CHANGELOG.md` stops at v1.21.0. [GitHub Releases](https://github.com/mistrysiddh/hermes-brain-template/releases) are the source of truth.
 
 Want to take one? Comment on the issue first so work isn't duplicated.
@@ -381,7 +381,11 @@ Open a [Discussion](https://github.com/mistrysiddh/hermes-brain-template/discuss
   you publish a fork of your own vault.
 - Earlier versions of this repo tracked 1,341 session transcripts and a filled-in
   profile. They were untracked on 2026-12-23 but **remain in git history**, so a
-  fork or clone made before then may still contain them.
+  fork or clone made before then may still contain them. A scan of all 3,378
+  commits for common credential formats (GitHub, AWS, Slack, Telegram, Google,
+  NVIDIA, Discord tokens, API keys, private keys) found only test fixtures, so
+  history was not rewritten. The transcripts do contain personal details (name,
+  local paths, private network addresses).
 - The Local REST API plugin generates its own API key on first enable —
   store it via your Hermes agent's protected env (`hermes config set
   env.OBSIDIAN_REST_API_KEY "..."`), never as a plaintext note in the vault.
