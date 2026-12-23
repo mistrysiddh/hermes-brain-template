@@ -327,7 +327,7 @@ Direction, not promises: **no dates**. Every item links to the issue or discussi
 - **Self-critique scanner:** it flags test fixtures (a private-key header string, a dummy key) and a public SSH key as "critical". Teach it to skip those, then review the remaining hardcoded-path warnings.
 - **Duplicate script names:** 3 names exist in both `_System/Scripts/` and `_System/Scripts/features/experimental/`, with different content. Decide which copy is canonical.
 - **Verification coverage:** only the PM skills have an aggregate sweep (`verify_pm_skills.py`). Extend it to the rest.
-- **Repo hygiene:** the session transcripts and old profile are untracked but still in git history (no credentials found in a full-history scan; personal details remain), review the tracked `04-Archives/Research/` notes, and keep `VERSION` in step with release tags. [#9](https://github.com/mistrysiddh/hermes-brain-template/issues/9) is an unfilled issue-template stub.
+- **Repo hygiene:** the session transcripts and old profile are untracked but still in git history (no credentials found in a full-history scan; personal details remain), and keep `VERSION` in step with release tags. The tracked `04-Archives/Research/` notes were reviewed on 2026-12-23: all 84 are placeholder stubs with nothing sensitive. [#9](https://github.com/mistrysiddh/hermes-brain-template/issues/9) is an unfilled issue-template stub.
 - **Docs:** `docs/CHANGELOG.md` stops at v1.21.0. [GitHub Releases](https://github.com/mistrysiddh/hermes-brain-template/releases) are the source of truth.
 
 Want to take one? Comment on the issue first so work isn't duplicated.
@@ -376,9 +376,12 @@ Open a [Discussion](https://github.com/mistrysiddh/hermes-brain-template/discuss
 - `02-Areas/User-Profile.md` ships **blank**. It describes you personally, so keep
   your filled-in copy out of any public repo (the installers preserve your copy
   on update).
-- **Not ignored, and not reviewed:** `04-Archives/Research/` holds 84 tracked
-  research notes. They look like generated topic notes, but check them before
-  you publish a fork of your own vault.
+- **Reviewed, safe to keep:** `04-Archives/Research/` holds 84 tracked notes. All
+  84 are auto-generated placeholder stubs (365 to 558 bytes) that exist to resolve
+  broken wikilinks, and a scan found no credentials, emails, IPs, personal paths
+  or phone numbers in them. 81 other notes link into them, so untracking would
+  break those links. They stay tracked. If you replace a stub with real research,
+  review that note before publishing a fork.
 - Earlier versions of this repo tracked 1,341 session transcripts and a filled-in
   profile. They were untracked on 2026-12-23 but **remain in git history**, so a
   fork or clone made before then may still contain them. A scan of all 3,378
