@@ -2,6 +2,12 @@
 """
 Hermes Brain — PM Best Practices: Martin Fowler Skill.
 
+WHAT THIS REALLY IS: a reference catalogue and record-keeper. It prints the practices as lists and
+stores the records you add with --add. It does NOT read or analyse source code, so it cannot detect or
+enforce any of these practices (e.g. a printed "cyclomatic_complexity: <10" is a target, not a measurement).
+To analyse real code use the analyser skills: metz, martin-review, seemann, wlaschin, belshee,
+vernon-young, tune, hill.
+
 Implements practices from the PM Skill-Feature Tree (Issue #44), Fowler row:
 - Refactoring catalog as enforced discipline (Extract Method, Extract Class, Rename Method,
   Move Method, Replace Parameter Object, Replace Boolean Flag with Methods, Replace Conditional

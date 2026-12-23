@@ -248,14 +248,14 @@ This repo ships with **57 agent skills** in `_System/Scripts/` (the table below;
 | **smart-memory** | `_System/Scripts/smart_memory.py` | Smart memory & RAG — System-One control, multi-relational storage, RAG retrieval |
 | **knowledge-management** | `_System/Scripts/knowledge_management.py` | Knowledge management — decision systems, rules, ontology, datasets, knowledge map |
 | **borg** | `_System/Scripts/borg/cli.py` | Skill-pack digestion — artifact intake/TRUST/ART adapters, record schema ⟨M,R,C,P,T,N,X,E,D⟩, 7 kinds (Role, Skill, Orchestration, Trigger, Policy, Resource, Tool-binding), TRUST scanner, repo layout (§19.1). Phase 1 of skill-pack-digest v25.0. |
-| **pm-best-practices** | `_System/Scripts/pm_best_practices.py` | Kent Beck — Tidy First, TDD loops, simple design, behavior slicing, ADR lifecycle |
-| **pm-best-practices-fowler** | `_System/Scripts/pm_best_practices_fowler.py` | Martin Fowler — refactoring catalog, smell→refactor map, metrics, DI pack, ADR lifecycle |
-| **pm-best-practices-martin** | `_System/Scripts/pm_best_practices_martin.py` | Robert C. Martin — Clean Code rules, SOLID, Clean Architecture layers, ADR lifecycle |
-| **pm-best-practices-feathers** | `_System/Scripts/pm_best_practices_feathers.py` | Michael Feathers — characterization tests, seams & dependency breaking, legacy change algorithms |
-| **pm-best-practices-freeman-pryce** | `_System/Scripts/pm_best_practices_freeman_pryce.py` | Freeman & Pryce — GOOS object design, outside-in TDD, iterative design |
-| **pm-best-practices-farley** | `_System/Scripts/pm_best_practices_farley.py` | Dave Farley — delivery pipelines, automated acceptance gates, trunk-based development |
-| **pm-best-practices-meyer** | `_System/Scripts/pm_best_practices_meyer.py` | Bertrand Meyer — Design by Contract, Command-Query Separation, Open/Closed Principle |
-| **pm-best-practices-kerievsky** | `_System/Scripts/pm_best_practices_kerievsky.py` | Joshua Kerievsky — Strategic Refactoring / Refactoring to Patterns |
+| **pm-best-practices** | `_System/Scripts/pm_best_practices.py` | Kent Beck — Tidy First, TDD loops, simple design, behavior slicing, ADR lifecycle (reference catalogue and records; does not analyse code) |
+| **pm-best-practices-fowler** | `_System/Scripts/pm_best_practices_fowler.py` | Martin Fowler — refactoring catalog, smell→refactor map, metrics, DI pack, ADR lifecycle (reference catalogue and records; does not analyse code) |
+| **pm-best-practices-martin** | `_System/Scripts/pm_best_practices_martin.py` | Robert C. Martin — Clean Code rules, SOLID, Clean Architecture layers, ADR lifecycle (reference catalogue and records; does not analyse code) |
+| **pm-best-practices-feathers** | `_System/Scripts/pm_best_practices_feathers.py` | Michael Feathers — characterization tests, seams & dependency breaking, legacy change algorithms (reference catalogue and records; does not analyse code) |
+| **pm-best-practices-freeman-pryce** | `_System/Scripts/pm_best_practices_freeman_pryce.py` | Freeman & Pryce — GOOS object design, outside-in TDD, iterative design (reference catalogue and records; does not analyse code) |
+| **pm-best-practices-farley** | `_System/Scripts/pm_best_practices_farley.py` | Dave Farley — delivery pipelines, automated acceptance gates, trunk-based development (reference catalogue and records; does not analyse code) |
+| **pm-best-practices-meyer** | `_System/Scripts/pm_best_practices_meyer.py` | Bertrand Meyer — Design by Contract, Command-Query Separation, Open/Closed Principle (reference catalogue and records; does not analyse code) |
+| **pm-best-practices-kerievsky** | `_System/Scripts/pm_best_practices_kerievsky.py` | Joshua Kerievsky — Strategic Refactoring / Refactoring to Patterns (reference catalogue and records; does not analyse code) |
 | **pm-best-practices-create-prd** | `_System/Scripts/pm_best_practices_create_prd.py` | PRD generator — eight-section product requirement document |
 | **pm-best-practices-sprint-planning** | `_System/Scripts/pm_best_practices_sprint_planning.py` | Sprint planning — sprint goal, backlog selection, capacity planning |
 | **pm-best-practices-user-stories** | `_System/Scripts/pm_best_practices_user_stories.py` | User stories — Three Cs + INVEST format |

@@ -2,6 +2,12 @@
 """
 Hermes Brain — Agent Skill: PM Best Practices — Joshua Kerievsky (Strategic Refactoring / Refactoring to Patterns)
 
+WHAT THIS REALLY IS: a reference catalogue and record-keeper. It prints the practices as lists and
+stores the records you add with --add. It does NOT read or analyse source code, so it cannot detect or
+enforce any of these practices (e.g. a printed "cyclomatic_complexity: <10" is a target, not a measurement).
+To analyse real code use the analyser skills: metz, martin-review, seemann, wlaschin, belshee,
+vernon-young, tune, hill.
+
 Based on Joshua Kerievsky's work (Refactoring to Patterns, Industrial Logic, Strategic Refactoring).
 Focus: strategic refactoring, pattern-directed refactoring, continuous design, refactoring toward deeper insight,
 when to refactor vs. when to redesign, refactoring as a disciplined habit not a heroic event.
