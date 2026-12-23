@@ -14,6 +14,27 @@ What it really does
 Engines are external CLIs and are NOT bundled. If one is missing the job is recorded as
 `engine-missing` with an install hint; nothing is faked.
 
+Alternatively `--endpoint http://host:port/v1 --endpoint-model NAME [--api-key-env VAR]` sends the
+job to any OpenAI-compatible server (vLLM, SGLang, Ollama, llama.cpp server, ...). The raw server
+response is kept for auditing. Only tested so far against a stand-in server, never a real model.
+
+SUGGESTED ENGINES BY HARDWARE (from TomLucidor, Discussion #45; NOT tested by this project)
+  CUDA GPU    OCR: vLLM or SGLang        ASR: vLLM, or NVIDIA NeMo / onnx-asr
+  Apple MLX   OCR: mlx-vlm               ASR: mlx-audio / parakeet-mlx
+  CPU only    OCR: llama.cpp or Ollama   ASR: sherpa-onnx or onnx-asr (INT8 ONNX)
+  The CPU row is enough for a machine with no GPU, so try that first there.
+  Models named in that thread: OCR PaddleOCR-VL 1.5/1.6 (CPU-friendly), DeepSeek-OCR 2 (fast on
+  GPU), Chandra-OCR-2 (hard documents); ASR Parakeet TDT 0.6B v3, Fluid Speech Pro, Cohere
+  Transcribe 2.0 (noisy audio), Qwen3-ASR; MOSS-Transcribe-Diarize for multi-speaker
+  conversations. Open-weight engines come first, hosted APIs are the fallback.
+  UNVERIFIED: the table assumes each engine speaks the OpenAI-compatible API. The adapter needs
+  that. sherpa-onnx and onnx-asr may not expose it, in which case they need a shim.
+
+SHARING RESULTS: if you run this against a real engine or model, post what worked and what did
+not (engine, model, hardware, rough speed, failures) to GitHub Discussion #45 so the table above
+can be corrected from real runs. Do not post private documents, audio or paths. An agent can
+comment on a Discussion through the GitHub GraphQL API with a token; no tooling for that ships here.
+
 Multi-harness compliant: --vault, --dry-run default (writes nothing), --apply, stdlib-only, --test.
 """
 
