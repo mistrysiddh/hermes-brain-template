@@ -288,7 +288,7 @@ This repo ships with **57 agent skills** in `_System/Scripts/` (the table below;
 | **pm-best-practices-approval** | `_System/Scripts/pm_best_practices_approval.py` | Bache & Falco — approval / golden-master testing: scrubbers, flaky-output refusal, secret guard, human-approved diffs |
 | **pm-best-practices-seemann** | `_System/Scripts/pm_best_practices_seemann.py` | Mark Seemann — cognitive load (complexity, length, width) and DI composition (over-injection, service locator, control freak) |
 | **pm-best-practices-wlaschin** | `_System/Scripts/pm_best_practices_wlaschin.py` | Scott Wlaschin — error-handling shape, annotation coverage, boolean/Optional state clusters; conventions lint, not compile-time checking |
-| **pm-best-practices-belshee** | `_System/Scripts/pm_best_practices_belshee.py` | Arlo Belshee — naming quality, extract/inline proposals, rename-plan checklist; detect and propose only, never edits source |
+| **pm-best-practices-belshee** | `_System/Scripts/pm_best_practices_belshee.py` | Arlo Belshee — naming quality, extract/inline proposals, rename-plan, and a read-only linter for Arlo's Commit Notation (`commits`: adoption, risk mix, format and size-rule candidates); detect and propose only, never edits source or history |
 | **pm-best-practices-hill** | `_System/Scripts/pm_best_practices_hill.py` | GeePaw Hill — micro-commit sizing and slicing proposals for uncommitted work; read-only git analysis |
 
 Each skill is also available as a GitHub Agent in `.github/agents/` — reference them as `@hermes-brain <skill-name>`.

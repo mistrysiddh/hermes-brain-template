@@ -22,6 +22,9 @@ Python `ast` analyser. DETECT AND PROPOSE ONLY: this tool NEVER modifies source 
                  inline-variable    `x = expr` immediately followed by `return x`, x used nowhere else
   rename-plan  for --old NAME --new NAME: every AST site a rename would touch, text-only mentions an AST
                rename would miss (strings, comments, docs), and name collisions. Lists, never edits.
+  commits      lint a git history against Arlo's Commit Notation (risk symbol + intention letter, e.g.
+               `^ r Extract method`): adoption, risk and intention mix, per-author adoption, and
+               commits that break the format or two mechanical rules. READ-ONLY git (log, rev-parse).
   adr, stats
 
 Findings are review CANDIDATES, never verdicts; the exit code is 0 (invalid arguments exit 1).
@@ -36,6 +39,19 @@ HONEST LIMITS
   * Dynamic access (getattr, strings, serialisation keys, reflection) is invisible to rename-plan except
     as text-only mentions.
   * Python only; no cross-file import resolution.
+  * `commits` checks FORMAT and two mechanical rules. It cannot check the RISK CLAIM ITSELF: whether
+    the tests were actually run, whether a refactoring was tool-driven, or whether a commit holds
+    only one behaviour change. A `.` or `^` is the author's attestation; this tool does not audit it.
+  * The notation has house variants. Supported: `core` (. ^ ! @ with F B R D), `approvals` (. - ! @
+    with t and e added) and `samman` (. - ! @ with e added). The Quatico encoding (r / R: / R!! / R**)
+    is NOT supported. `--variant auto` guesses from the history and, because real repos mix variants, then accepts both
+    `^` and `-` as validated and both letter sets; pass --variant for a strict check.
+  * Rules checked: a validated (`^`, or `-` in samman) Feature/Bugfix should change at most --max-lines
+    lines (default 8, tests included; counted per file as max(added, deleted), because a modified
+    line is one changed line); `.` on a Feature/Bugfix is only valid for developer-only behaviour, so it
+    is listed for a human to confirm; a documentation commit that touches source files is listed (it
+    may be docstring-only). UPPER vs lower case is team-defined and is not checked.
+  * Merge commits are skipped; Revert / fixup! / squash! / amend! subjects are exempt.
 
 Multi-harness compliant: --vault, --dry-run default, --apply, stdlib-only, --test.
 """
@@ -49,6 +65,7 @@ import json
 import keyword
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 from dataclasses import asdict, dataclass, field
@@ -325,6 +342,194 @@ def rename_plan(files: list[Path], root: Path, old: str, new: str) -> dict[str, 
             "collisions": collisions, "files_scanned": len(files)}
 
 
+# ── commits: Arlo's Commit Notation linter (read-only git) ───────────────────
+NOTATION = re.compile(r"^([.^!@-])\s?([A-Za-z@])(?=\s|$)\s*(.*)$")
+VARIANTS = {  # name -> (risk symbols, intention letters)
+    "core": (".^!@", "FBRDfbrd"),
+    "approvals": (".-!@", "FBRDfbrdte"),
+    "samman": (".-!@", "FBRDfbrdeE"),
+}
+EXEMPT_PREFIXES = ("Merge ", "Revert ", "fixup!", "squash!", "amend!")
+DOC_EXT = {".md", ".rst", ".txt", ".adoc"}
+CODE_EXT = {".py", ".js", ".ts", ".tsx", ".jsx", ".go", ".rs", ".java", ".c", ".h", ".cpp", ".cs", ".rb", ".sh",
+            ".kt", ".swift", ".php", ".ps1"}
+GIT_READ_ONLY = {"log", "rev-parse"}
+COMMIT_FMT = "%x1e%H%x1f%an%x1f%s"
+
+
+def git_ro(repo: Path, *args: str) -> tuple[int, str]:
+    """Read-only git helper: refuses anything but log and rev-parse."""
+    assert args[0] in GIT_READ_ONLY, f"refusing non-read-only git command: {args[0]}"
+    try:
+        r = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, timeout=120)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return 127, str(exc)
+    return r.returncode, (r.stdout if r.returncode == 0 else r.stderr.strip())
+
+
+def parse_log(text: str) -> list[dict[str, Any]]:
+    commits = []
+    for block in text.split("\x1e"):
+        block = block.strip("\n")
+        if not block:
+            continue
+        head, _, rest = block.partition("\n")
+        sha, author, subject = (head.split("\x1f") + ["", ""])[:3]
+        files = []
+        for line in rest.splitlines():
+            parts = line.split("\t")
+            if len(parts) == 3:  # binary files show "-" for both counts: counted as 0
+                files.append((parts[2], int(parts[0]) if parts[0].isdigit() else 0, int(parts[1]) if parts[1].isdigit() else 0))
+        commits.append({"sha": sha[:8], "author": author, "subject": subject, "files": files,
+                        "lines": sum(max(a, d) for _, a, d in files)})
+    return commits
+
+
+def parse_subject(subject: str) -> tuple[str, str, str] | None:
+    m = NOTATION.match(subject)
+    return (m.group(1), m.group(2), m.group(3)) if m else None
+
+
+def detect_variant(commits: list[dict[str, Any]]) -> tuple[str, str]:
+    pairs = [p[:2] for c in commits if (p := parse_subject(c["subject"]))]
+    if not pairs:
+        return "core", "no commit uses the notation; assuming the core spec"
+    risks, letters = {r for r, _ in pairs}, {x for _, x in pairs}
+    if letters & {"t", "T"}:
+        return "approvals", "a test-only letter (t) is in use, which only the approvals variant has"
+    if "-" in risks or letters & {"e", "E"}:
+        return "samman", ("'-' for validated and/or an environment letter (e) are in use; this could also be the "
+                          "approvals variant, so pass --variant if it matters")
+    return "core", "only . ^ ! @ with F B R D are in use"
+
+
+def lint_commits(commits: list[dict[str, Any]], variant: str, max_lines: int, lenient: bool = False) -> dict[str, Any]:
+    risks, letters = VARIANTS[variant]
+    if lenient:  # real repos often mix the house variants: accept the union and report the mix instead
+        risks, letters = ".^-!@", "FBRDfbrdteE"
+    findings: list[dict[str, Any]] = []
+    by_risk: dict[str, int] = {}
+    by_letter: dict[str, int] = {}
+    authors: dict[str, list[int]] = {}
+    exempt = conforming = uncategorised = 0
+    for c in commits:
+        subj, add_to = c["subject"], None
+
+        def add(rule: str, msg: str) -> None:
+            findings.append({"rule": rule, "sha": c["sha"], "author": c["author"], "subject": subj[:80], "message": msg})
+
+        if subj.startswith(EXEMPT_PREFIXES):
+            exempt += 1
+            continue
+        a = authors.setdefault(c["author"], [0, 0])
+        a[0] += 1
+        p = parse_subject(subj)
+        if not p:
+            add("no-notation", "subject does not start with '<risk> <intention>' (for example '^ r Extract method')")
+            continue
+        risk, letter, phrase = p
+        ok = True
+        if risk not in risks:
+            add("risk-not-in-variant", f"risk '{risk}' is not used by the {variant} variant (expects one of {risks})")
+            ok = False
+        if letter == "@":
+            if risk != "@":
+                add("letter-not-in-variant", "'@' as the intention letter only goes with '@ @' (uncategorised)")
+                ok = False
+        elif letter not in letters:
+            add("letter-not-in-variant", f"intention '{letter}' is not used by the {variant} variant (expects one of {letters})")
+            ok = False
+        if not ok:
+            continue
+        conforming += 1
+        a[1] += 1
+        by_risk[risk] = by_risk.get(risk, 0) + 1
+        by_letter[letter] = by_letter.get(letter, 0) + 1
+        if letter == "@":
+            uncategorised += 1
+        if not phrase.strip():
+            add("no-description", "no short imperative phrase after the notation")
+        validated = risk == "^" or (risk == "-" and variant == "samman")
+        if validated and variant != "approvals" and letter in "FBfb" and c["lines"] > max_lines:
+            add("validated-too-large", f"validated Feature/Bugfix changes {c['lines']} lines (limit {max_lines}); "
+                                       "the notation reserves '^' for small, test-backed changes")
+        if risk == "." and letter in "FBfb":
+            add("safe-feature-claim", "'.' on a Feature/Bugfix is only valid for developer-only behaviour; confirm the claim")
+        if letter in "Dd":
+            code = [f for f, _, _ in c["files"] if Path(f).suffix.lower() in CODE_EXT]
+            if code:
+                add("doc-touches-code", f"documentation commit touches {len(code)} source file(s), e.g. {code[0]} "
+                                        "(may be docstring-only)")
+    total = len(commits) - exempt
+    return {"variant": variant, "commits": len(commits), "exempt": exempt, "conforming": conforming,
+            "uncategorised": uncategorised, "adoption": round(conforming / total, 3) if total else 0.0,
+            "lenient": lenient,
+            "by_risk": dict(sorted(by_risk.items())), "by_letter": dict(sorted(by_letter.items())),
+            "by_author": sorted(({"author": k, "commits": v[0], "conforming": v[1]} for k, v in authors.items()),
+                                key=lambda x: -x["commits"])[:10],
+            "findings": findings}
+
+
+def commits_report(repo: Path, variant: str, max_lines: int, max_count: int, since: str | None,
+                   ref: str, numstat: bool = True) -> dict[str, Any]:
+    code, top = git_ro(repo if repo.is_dir() else repo.parent, "rev-parse", "--show-toplevel")
+    if code != 0:
+        return {"error": f"not a git repository (or git unavailable): {top[:200]}"}
+    root = Path(top.strip())
+    args = ["log", "--no-merges", *(["--numstat"] if numstat else []), f"--format={COMMIT_FMT}", f"-n{max_count}"]
+    if since:
+        args.append(f"--since={since}")
+    code, out = git_ro(root, *args, ref)
+    if code != 0:
+        hint = " (--numstat reads every changed file; on a partial or blobless clone that can be very slow. " \
+               "Retry with --no-numstat, or use a full clone.)" if "timed out" in out else ""
+        return {"error": f"git log failed: {out[:200]}{hint}"}
+    commits = parse_log(out)
+    note, lenient = "chosen with --variant", False
+    if variant == "auto":
+        variant, note = detect_variant(commits)
+        lenient = variant != "core"
+        if lenient:
+            note += "; auto mode accepts both '^' and '-' as validated and the intention letters of both variants"
+    elif variant not in VARIANTS:
+        return {"error": f"unknown --variant {variant!r}; use auto, core, approvals or samman"}
+    res = lint_commits(commits, variant, max_lines, lenient)
+    res.update({"repo": str(root), "variant_note": note, "max_lines": max_lines, "ref": ref, "numstat": numstat})
+    return res
+
+
+def render_commits(r: dict[str, Any], top: int) -> str:
+    if "error" in r:
+        return f"Error: {r['error']}\n"
+    n = r["commits"] - r["exempt"]
+    L = [f"# Arlo's Commit Notation — {r['repo']} ({r['ref']})", "",
+         f"variant: {r['variant']} ({r['variant_note']})",
+         f"commits read: {r['commits']} (exempt: {r['exempt']}); using the notation correctly: {r['conforming']} "
+         f"of {n} = {r['adoption']:.0%}; uncategorised '@ @': {r['uncategorised']}",
+         f"risk mix: {r['by_risk'] or 'none'}", f"intention mix: {r['by_letter'] or 'none'}", ""]
+    br = r["by_risk"]
+    if br.get("^") and br.get("-"):
+        L.insert(len(L) - 1, f"note: 'validated' is written two ways: ^ x{br['^']} and - x{br['-']}")
+    if not r.get("numstat", True):
+        L.insert(2, "NOTE: --no-numstat: the size rule and the documentation-touches-code check were NOT run.")
+    if r["by_author"]:
+        L.append("by author: " + "; ".join(f"{a['author']} {a['conforming']}/{a['commits']}" for a in r["by_author"][:5]))
+        L.append("")
+    counts: dict[str, int] = {}
+    for f in r["findings"]:
+        counts[f["rule"]] = counts.get(f["rule"], 0) + 1
+    L.append("findings by rule: " + (", ".join(f"{k} {v}" for k, v in sorted(counts.items())) or "none"))
+    order = ["risk-not-in-variant", "letter-not-in-variant", "validated-too-large", "doc-touches-code", "no-description",
+             "safe-feature-claim", "no-notation"]
+    shown = sorted(r["findings"], key=lambda f: order.index(f["rule"]) if f["rule"] in order else 99)
+    for f in shown[:top]:
+        L.append(f"  {f['sha']} [{f['rule']}] {f['subject']!r}: {f['message']}")
+    if len(shown) > top:
+        L.append(f"  ... {len(shown) - top} more (use --top)")
+    L.append("\nReview candidates only; this does not audit whether a risk claim is true.")
+    return "\n".join(L) + "\n"
+
+
 def render_rows(rows: list[dict[str, Any]], title: str, top: int) -> str:
     if not rows:
         return f"{title}: no review candidates found.\n"
@@ -380,6 +585,16 @@ def parse_args() -> argparse.Namespace:
         if name == "rename-plan":
             s.add_argument("--old", required=True)
             s.add_argument("--new", required=True)
+    c = sub.add_parser("commits")
+    c.add_argument("--repo", default=".", help="git repository (or a path inside one); default: current directory")
+    c.add_argument("--variant", default="auto", help="auto | core | approvals | samman")
+    c.add_argument("--max-lines", type=int, default=8, help="most lines a validated Feature/Bugfix may change")
+    c.add_argument("--max-count", type=int, default=500, help="most recent commits to read")
+    c.add_argument("--since", help="only commits after this date, passed to git log (e.g. 2026-01-01)")
+    c.add_argument("--ref", default="HEAD")
+    c.add_argument("--no-numstat", action="store_true", help="skip per-commit file stats (fast on partial clones); the size and doc-touches-code checks are then not run")
+    c.add_argument("--top", type=int, default=20)
+    c.add_argument("--json", action="store_true")
     a = sub.add_parser("adr")
     a.add_argument("--list", action="store_true")
     a.add_argument("--add", action="store_true")
@@ -519,6 +734,131 @@ def cmd_test() -> int:
             ok = subprocess.run(base[:5] + ["--apply", "names", "--path", str(d)], capture_output=True, text=True)
             assert ok.returncode == 0 and list((_skill_dir(v) / "reports").glob("*.md")), ok.stdout + ok.stderr
 
+        def mkrepo(commits: list[tuple[str, dict[str, str]]]) -> Path:
+            import subprocess as sp
+            d = Path(tempfile.mkdtemp(dir=tmp))
+            g = lambda *a: sp.run(["git", "-C", str(d), "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", *a],
+                                  capture_output=True, text=True, check=True)
+            g("init", "-q")
+            for msg, files in commits:
+                for n, s in files.items():
+                    (d / n).parent.mkdir(parents=True, exist_ok=True)
+                    (d / n).write_text(s)
+                g("add", "-A")
+                g("commit", "-q", "--allow-empty", "-m", msg)
+            return d
+
+        def lint(d: Path, **kw):
+            return commits_report(d, kw.get("variant", "auto"), kw.get("max_lines", 8), 500, None, "HEAD")
+
+        def t_commits_core():
+            big = "".join(f"line {i}\n" for i in range(12))
+            d = mkrepo([(". r Rename variable", {"a.py": "x = 1\n"}),
+                        ("^ F Add feature", {"a.py": "x = 2\n"}),
+                        ("^ F Add a big feature", {"b.py": big}),
+                        ("Fix typo", {"a.py": "x = 3\n"}),
+                        ("@ @ wip", {"a.py": "x = 4\n"}),
+                        (". F Developer tooling", {"c.py": "y = 1\n"}),
+                        ("^ d Update docs", {"a.py": "x = 5\n", "README.md": "hi\n"}),
+                        ("- r uses a dash", {"a.py": "x = 6\n"})])
+            r = lint(d, variant="core")
+            rules = {(f["rule"], f["subject"]) for f in r["findings"]}
+            assert r["variant"] == "core", r["variant"]
+            assert lint(d)["variant"] == "samman", "auto guesses samman because a '-' risk is in the history"
+            assert ("validated-too-large", "^ F Add a big feature") in rules, rules
+            assert not any(s == "^ F Add feature" for _, s in rules), "small validated feature must pass"
+            assert ("no-notation", "Fix typo") in rules, rules
+            assert ("safe-feature-claim", ". F Developer tooling") in rules, rules
+            assert ("doc-touches-code", "^ d Update docs") in rules, rules
+            assert ("risk-not-in-variant", "- r uses a dash") in rules, rules
+            assert not any(s == "@ @ wip" for _, s in rules), "uncategorised @ @ is allowed"
+            assert r["conforming"] == 6 and r["uncategorised"] == 1, r
+            assert r["by_risk"] == {".": 2, "@": 1, "^": 3}, r["by_risk"]
+
+        def t_commits_variants():
+            d = mkrepo([("- r Rename", {"a.py": "1\n"}), ("- e Update CI", {"b.sh": "x\n"}), (". d Docs", {"R.md": "x\n"}), ("^ r hat", {"a.py": "2\n"})])
+            r = lint(d)
+            assert r["variant"] == "samman" and r["lenient"], r
+            assert not any(f["rule"] == "risk-not-in-variant" for f in r["findings"]), "auto accepts a mixed ^ and -"
+            assert "written two ways" in render_commits(r, 5)
+            strict = lint(d, variant="samman")
+            assert ("risk-not-in-variant", "^ r hat") in {(f["rule"], f["subject"]) for f in strict["findings"]}, "explicit variant stays strict"
+            d2 = mkrepo([("- t Add test", {"t.py": "1\n"}), (". r Rename", {"a.py": "1\n"})])
+            assert lint(d2)["variant"] == "approvals"
+            assert lint(d2, variant="core")["variant"] == "core"
+            big = "".join(f"line {i}\n" for i in range(12))
+            d3 = mkrepo([("- F Big feature", {"b.py": big})])
+            assert any(f["rule"] == "validated-too-large" for f in lint(d3, variant="samman")["findings"])
+            assert not any(f["rule"] == "validated-too-large" for f in lint(d3, variant="approvals")["findings"]), \
+                "approvals '-' means tested, the 8-line rule is not applied"
+            assert "error" in lint(d3, variant="quatico")
+
+        def t_commits_lines():
+            d = mkrepo([("base", {"a.py": "".join(f"{i}\n" for i in range(20))})])
+            (d / "a.py").write_text("".join(f"{i}\n" if i % 2 else f"x{i}\n" for i in range(20)))
+            import subprocess as sp
+            sp.run(["git", "-C", str(d), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-a", "-m", "^ F Modify ten lines"], check=True)
+            r = lint(d)
+            f = [x for x in r["findings"] if x["rule"] == "validated-too-large"]
+            assert f and "10 lines" in f[0]["message"], r["findings"]  # 10 modified lines count once, not twice
+
+        def t_commits_edges():
+            d = mkrepo([("^ r Real", {"a.py": "1\n"}), ("fixup! ^ r Real", {"a.py": "2\n"}), ("Revert \"x\"", {"a.py": "3\n"}), ("@mention thanks", {"a.py": "4\n"})])
+            r = lint(d)
+            assert r["exempt"] == 2, r
+            assert any(f["rule"] == "no-notation" and f["subject"] == "@mention thanks" for f in r["findings"]), "'@mention' is not notation"
+            assert r["adoption"] == round(1 / 2, 3), r["adoption"]
+            e = tmp / "empty_repo"
+            e.mkdir()
+            import subprocess as sp
+            sp.run(["git", "-C", str(e), "init", "-q"], check=True)
+            assert lint(e).get("error") or lint(e)["commits"] == 0
+            assert "not a git repository" in lint(tmp / "no_such_dir_x").get("error", "") or "error" in lint(tmp)
+
+        def t_commits_no_numstat():
+            big = "".join(f"line {i}\n" for i in range(12))
+            d = mkrepo([("^ F Add a big feature", {"b.py": big}), ("^ d Docs", {"a.py": "x\n"})])
+            full = commits_report(d, "core", 8, 500, None, "HEAD", True)
+            fast = commits_report(d, "core", 8, 500, None, "HEAD", False)
+            assert {f["rule"] for f in full["findings"]} >= {"validated-too-large", "doc-touches-code"}, full["findings"]
+            assert not fast["findings"] and fast["conforming"] == 2 and fast["numstat"] is False, fast
+            assert "NOT run" in render_commits(fast, 5)
+
+        def t_commits_readonly():
+            import subprocess as sp
+            d = mkrepo([("^ r Real", {"a.py": "1\n"})])
+            (d / "dirty.txt").write_text("untracked\n")
+            head = lambda: sp.run(["git", "-C", str(d), "rev-parse", "HEAD"], capture_output=True, text=True).stdout
+            stat = lambda: sp.run(["git", "-C", str(d), "status", "--porcelain"], capture_output=True, text=True).stdout
+            h0, s0 = head(), stat()
+            lint(d)
+            assert head() == h0 and stat() == s0, "repository changed"
+            try:
+                git_ro(d, "commit", "-m", "x")
+            except AssertionError as exc:
+                assert "refusing" in str(exc)
+            else:
+                raise AssertionError("git_ro allowed a write command")
+
+        def t_commits_cli():
+            import subprocess as sp
+            d = mkrepo([("^ r Real", {"a.py": "1\n"}), ("oops", {"a.py": "2\n"})])
+            v = tmp / "vault_c"
+            v.mkdir(exist_ok=True)
+            base = [sys.executable, __file__, "--vault", str(v)]
+            j = sp.run(base + ["commits", "--repo", str(d), "--json"], capture_output=True, text=True)
+            assert j.returncode == 0 and json.loads(j.stdout)["conforming"] == 1, j.stdout + j.stderr
+            assert sp.run(base + ["commits", "--repo", str(tmp / "nope")], capture_output=True, text=True).returncode == 1
+            bad = sp.run(base + ["commits", "--repo", str(d), "--variant", "quatico"], capture_output=True, text=True)
+            assert bad.returncode == 1 and "unknown --variant" in bad.stdout, bad.stdout
+            ok = sp.run(base[:5] + ["--apply", "commits", "--repo", str(d)], capture_output=True, text=True)
+            assert ok.returncode == 0 and list((_skill_dir(v) / "reports").glob("*.md")), ok.stdout + ok.stderr
+
+        def t_commits_self_repo():
+            here = Path(__file__).resolve().parent
+            r = commits_report(here, "auto", 8, 20, None, "HEAD")
+            assert "error" in r or r["commits"] >= 0
+
         def t_self():
             assert isinstance(analyse_names([Path(__file__)], Path(__file__).parent), list)
 
@@ -533,6 +873,14 @@ def cmd_test() -> int:
         check("tests skipped, syntax errors tolerated", t_tests_syntax)
         check("repeated uses of one bad name collapse into one finding with a count", t_repeats_collapsed)
         check("CLI: --json pure, bad rename args exit 1, --apply writes report only", t_cli)
+        check("commits: core spec findings (format, size rule, safe claim, doc touches code, dash risk)", t_commits_core)
+        check("commits: variant detection and the per-variant rules (samman, approvals, unknown)", t_commits_variants)
+        check("commits: modified lines count once (10 changed lines, not 20)", t_commits_lines)
+        check("commits: exempt prefixes, '@mention' is not notation, empty and missing repos", t_commits_edges)
+        check("commits: --no-numstat skips size and doc checks and says so", t_commits_no_numstat)
+        check("commits: repository is never modified; write git commands are refused", t_commits_readonly)
+        check("commits: CLI --json pure, bad repo and variant exit 1, --apply writes a report only", t_commits_cli)
+        check("commits: runs against its own repository", t_commits_self_repo)
         check("analyses its own source", t_self)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -546,12 +894,24 @@ def main() -> int:
     if args.test:
         return cmd_test()
     if not args.command:
-        print("No command specified. Use: names, proposals, rename-plan, adr, stats, or --test.")
+        print("No command specified. Use: names, proposals, rename-plan, commits, adr, stats, or --test.")
         return 1
     vault = Path(args.vault)
     if not vault.exists():
         print(f"Error: vault not found: {vault}")
         return 1
+    if args.command == "commits":
+        res = commits_report(Path(args.repo).expanduser(), args.variant, args.max_lines, args.max_count, args.since, args.ref,
+                             not args.no_numstat)
+        print(json.dumps(res, indent=2) if args.json else render_commits(res, args.top), end="\n" if args.json else "")
+        note = sys.stderr if args.json else sys.stdout
+        if "error" in res:
+            return 1
+        if args.apply:
+            print(f"report written: {write_report(vault, 'commits', render_commits(res, 10**6))}", file=note)
+        else:
+            print("(dry-run: nothing written; add --apply to save a report in the vault. The repository is never modified.)", file=note)
+        return 0
     if args.command in {"names", "proposals", "rename-plan"}:
         root = Path(args.path).expanduser()
         if not root.exists():
