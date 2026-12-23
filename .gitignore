@@ -58,3 +58,6 @@ scratch_analysis.txt
 *.log
 # Understand-Anything analysis cache (contains local absolute paths)
 .ua/
+
+# Session transcripts are personal; they are written by the archiver and are not part of the template
+04-Archives/Cron/sessions/
