@@ -1,0 +1,61 @@
+name: Sync GitHub to Jira
+
+# One-way mirror of issues, pull requests, discussions and their comments into a
+# Jira Cloud project. It never writes to GitHub. See _System/Scripts/github_jira_sync.py.
+#
+# Needs four repository secrets (Settings > Secrets and variables > Actions):
+#   JIRA_SITE (yourname.atlassian.net), JIRA_EMAIL, JIRA_API_TOKEN, JIRA_PROJECT (key)
+# Until they exist this workflow only prints a notice and succeeds.
+
+on:
+  issues:
+  issue_comment:
+  discussion:
+  discussion_comment:
+  # pull_request_target runs the workflow file from the DEFAULT branch and this job
+  # never checks out or runs pull-request code, so fork PRs cannot reach the secrets.
+  pull_request_target:
+    types: [opened, reopened, closed]
+  schedule:
+    - cron: "47 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+  discussions: read
+
+concurrency:
+  group: jira-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    env:
+      JIRA_SITE: ${{ secrets.JIRA_SITE }}
+      JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
+      JIRA_API_TOKEN: ${{ secrets.JIRA_API_TOKEN }}
+      JIRA_PROJECT: ${{ secrets.JIRA_PROJECT }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # Comments older than this are never mirrored, so switching the sync on does
+      # not backfill history. Safe to leave as is.
+      COMMENTS_FROM: "2026-12-24T11:30:00Z"
+    steps:
+      - name: Skip when Jira secrets are not set
+        if: ${{ env.JIRA_SITE == '' || env.JIRA_EMAIL == '' || env.JIRA_API_TOKEN == '' || env.JIRA_PROJECT == '' }}
+        run: echo "JIRA_SITE / JIRA_EMAIL / JIRA_API_TOKEN / JIRA_PROJECT not set; nothing to sync."
+      - name: Checkout
+        if: ${{ env.JIRA_SITE != '' && env.JIRA_EMAIL != '' && env.JIRA_API_TOKEN != '' && env.JIRA_PROJECT != '' }}
+        uses: actions/checkout@v4
+      - name: Self-test
+        if: ${{ env.JIRA_SITE != '' && env.JIRA_EMAIL != '' && env.JIRA_API_TOKEN != '' && env.JIRA_PROJECT != '' }}
+        run: python3 _System/Scripts/github_jira_sync.py --test
+      - name: Sync
+        if: ${{ env.JIRA_SITE != '' && env.JIRA_EMAIL != '' && env.JIRA_API_TOKEN != '' && env.JIRA_PROJECT != '' }}
+        env:
+          WINDOW_HOURS: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '30' || '3' }}
+        run: |
+          python3 _System/Scripts/github_jira_sync.py \
+            --repo "$GITHUB_REPOSITORY" --since-hours "$WINDOW_HOURS" --apply
