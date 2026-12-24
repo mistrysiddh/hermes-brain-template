@@ -243,11 +243,11 @@ const ADR_PRESETS = [
   },
   {
     title: "SQLite to Redis",
-    proposal: "Switch local agent session indexing from SQLite to a local Redis cache instance running on HermesPi.",
+    proposal: "Switch local agent session indexing from SQLite to a local Redis cache instance running on a local Linux node.",
     argus: { verdict: "PASS", text: "Approved with condition: must bind strictly to 127.0.0.1 or wireguard subnet with 'protected-mode yes' enabled and strong auth token." },
     codex: { verdict: "PASS", text: "Excellent upgrade for high-frequency chat sync hooks. Key-value TTLs align cleanly with session life cycles." },
     ledger: { verdict: "PASS", text: "Fast in-memory reads reduce prompt indexing latency from 180ms to 4ms. Zero token penalty." },
-    vox: { verdict: "PASS", text: "Aligns with the operator's technical stack preferences (Linux/HermesPi/Docker self-hosted services)." },
+    vox: { verdict: "PASS", text: "Aligns with the operator's technical stack preferences (Linux/Docker self-hosted services)." },
     consensus: { status: "APPROVED (UNANIMOUS)", note: "Architectural decision accepted. Proceed with ADR-005: Redis Session Cache with protected-mode yes." }
   },
   {
@@ -818,7 +818,7 @@ Staged to: 04-Archives/Memory-Review/Candidate-20260927-Redis-Standard.md`
 │   ├── [ ] Preferred terminal: Windows Terminal + pwsh 7
 │   └── [ ] Temporary test token for Ollama (reject)
 ├── ⏳ IN EVALUATION (1)
-│   └── [ ] Rust compilation flags for HermesPi
+│   └── [ ] Rust compilation flags for the local Linux node
 └── ✅ APPROVED & PROMOTED (142)`,
     rightContent: `Human Review Action:
 [v] Promote to Durable Memory (MEMORY.md)
@@ -840,7 +840,7 @@ Reason: Established core infrastructure policy.`
 <span class="highlight-promoted">### Infrastructure Defaults
 - Always enforce \`protected-mode yes\` on Redis instances.
 - Default cache TTL: 3600s unless explicit override requested.
-- Primary environment: HermesPi (RPi 4B+) & Local Linux nodes.</span>
+- Primary environment: local Linux nodes.</span>
 
 *Now injected into every future Hermes/OpenClaw conversation turn.*`,
     rightContent: `[dream_cycle.py / consolidate_memory.py execution]
@@ -1045,7 +1045,7 @@ const MCP_SIMULATIONS = {
     "status": "active",
     "updated": "2026-09-27"
   },
-  "content": "# User Profile & Alignment Boundaries\\n\\n- Operator: Demo Operator\\n- Communication: Commands first, explain only if asked\\n- Security Rule: Never leak API keys or credentials; replace with [REDACTED]\\n- Infrastructure: HermesPi (RPi 4B+ 8GB), Linux, Docker"
+  "content": "# User Profile & Alignment Boundaries\\n\\n- Operator: Demo Operator\\n- Communication: Commands first, explain only if asked\\n- Security Rule: Never leak API keys or credentials; replace with [REDACTED]\\n- Infrastructure: Linux, Docker"
 }`
   },
   get_user_profile: {
@@ -1058,7 +1058,7 @@ const MCP_SIMULATIONS = {
     "Never push git commits directly from background cron jobs",
     "No marketing fluff or preamble"
   ],
-  "target_environments": ["HermesPi", "Local Linux Docker", "ThinkPad"]
+  "target_environments": ["Local Linux Docker", "ThinkPad"]
 }`
   },
   stage_memory_candidate: {
