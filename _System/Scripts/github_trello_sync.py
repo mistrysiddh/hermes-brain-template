@@ -16,6 +16,9 @@ What it does
   * state change (closed/reopened/merged) -> moves the card and swaps Opened/Closed
   * new GitHub comment (last N hours)  -> adds a Trello comment with the text and link
     (skipped if a comment on the card already contains that link, so re-runs are safe)
+  * edited GitHub comment already mirrored -> updates that Trello comment in place and marks
+    it "edited". Only comments the sync itself wrote (starting "GitHub comment by") are
+    ever edited; your own notes on a card are left alone.
 What it does NOT do: rename cards, rewrite descriptions, delete or archive anything,
 re-create a card you archived, mirror bot items (Dependabot) unless --include-bots.
 
@@ -69,11 +72,25 @@ def new_title(it):
     return s[:250]
 
 
-def comment_text(it, c):
+MIRROR_PREFIX = "GitHub comment by "
+
+
+def excerpt(c):
     body = re.sub(r"\s+", " ", c["body"] or "").strip()
     if len(body) > COMMENT_CHARS:
         body = body[:COMMENT_CHARS].rstrip() + " ..."
-    return "GitHub comment by %s (%s UTC): %s\n%s" % (c["author"], c["created"][:16].replace("T", " "), body, c["url"])
+    return body
+
+
+def is_edited(c):
+    return bool(c.get("updated")) and c["updated"] > c["created"]
+
+
+def comment_text(it, c):
+    when = c["created"][:16].replace("T", " ")
+    if is_edited(c):
+        when += " UTC, edited " + c["updated"][:16].replace("T", " ")
+    return "%s%s (%s UTC): %s\n%s" % (MIRROR_PREFIX, c["author"], when, excerpt(c), c["url"])
 
 
 def card_key(card, repo):
@@ -103,7 +120,8 @@ def issue_items(issues, comments, since):
     for it in items.values():
         by_num[it["number"]] = it
     for c in comments:
-        if c["created_at"] < since:
+        upd = c.get("updated_at") or c["created_at"]
+        if c["created_at"] < since and upd < since:
             continue
         num = int(c["issue_url"].rsplit("/", 1)[1])
         it = by_num.get(num)
@@ -111,6 +129,7 @@ def issue_items(issues, comments, since):
             continue
         u = c["user"]
         it["comments"].append({"url": c["html_url"], "author": u["login"], "created": c["created_at"],
+                               "updated": upd, "new": c["created_at"] >= since,
                                "body": c["body"], "bot": is_bot(u["login"], u.get("type"))})
     return list(items.values())
 
@@ -123,10 +142,12 @@ def discussion_items(nodes, since):
               "url": d["url"], "merged": False, "bot": is_bot(a.get("login"), a.get("__typename")), "comments": []}
         for c in d["comments"]["nodes"]:
             for e in [c] + c.get("replies", {}).get("nodes", []):
-                if e["createdAt"] < since:
+                upd = e.get("lastEditedAt") or e["createdAt"]
+                if e["createdAt"] < since and upd < since:
                     continue
                 au = e.get("author") or {}
                 it["comments"].append({"url": e["url"], "author": au.get("login") or "ghost", "created": e["createdAt"],
+                                       "updated": upd, "new": e["createdAt"] >= since,
                                        "body": e["bodyText"], "bot": is_bot(au.get("login"), au.get("__typename"))})
         out.append(it)
     return out
@@ -166,8 +187,8 @@ def fetch_github(repo, token, since, want_discussions=True):
         # 25 per page keeps the nested query well under GitHub's 500,000-node limit.
         q = ('query($o:String!,$n:String!,$after:String){repository(owner:$o,name:$n){discussions(first:25,after:$after){'
              'pageInfo{hasNextPage endCursor} nodes{number title url closed '
-             'author{login __typename} comments(first:100){nodes{url createdAt bodyText author{login __typename} '
-             'replies(first:50){nodes{url createdAt bodyText author{login __typename}}}}}}}}}')
+             'author{login __typename} comments(first:100){nodes{url createdAt lastEditedAt bodyText author{login __typename} '
+             'replies(first:50){nodes{url createdAt lastEditedAt bodyText author{login __typename}}}}}}}}}')
         hdr = dict(h, **{"Content-Type": "application/json"})
         after, nodes = None, []
         while True:
@@ -187,9 +208,10 @@ def fetch_github(repo, token, since, want_discussions=True):
 
 
 # ----------------------------------------------------------------------------- planning (pure)
-def plan(items, board, repo, existing_comments, include_bots=False):
+def plan(items, board, repo, existing_comments, include_bots=False, existing_records=None):
     """board: {"lists":{name:id}, "labels":{name:id}, "cards":[{id,name,desc,idList,idLabels,closed}]}
-    existing_comments(card_id) -> list of comment texts already on the card."""
+    existing_comments(card_id) -> list of comment texts already on the card.
+    existing_records(card_id)  -> list of (comment_id, text); enables mirroring GitHub edits."""
     lists, labels = board["lists"], board["labels"]
     by_key, warnings, actions = {}, [], []
     for c in board["cards"]:
@@ -243,7 +265,18 @@ def plan(items, board, repo, existing_comments, include_bots=False):
                 if c["bot"] and not include_bots:
                     continue
                 if c["url"] in known:
+                    # Already mirrored. If GitHub shows an edit, update OUR mirror comment in place.
+                    # Only comments we wrote (they start with the mirror prefix) are ever touched.
+                    if existing_records and is_edited(c):
+                        mine = [(i, t) for i, t in existing_records(card["id"])
+                                if c["url"] in t and t.startswith(MIRROR_PREFIX)]
+                        if mine and excerpt(c) not in mine[0][1]:
+                            actions.append({"op": "edit_comment", "key": key, "card": card["id"], "title": card["name"],
+                                            "comment_id": mine[0][0], "text": comment_text(it, c), "url": c["url"],
+                                            "author": c["author"]})
                     continue
+                if not c.get("new", True):
+                    continue  # older than the window and not mirrored: an edit alone never backfills history
                 actions.append({"op": "comment", "key": key, "card": card["id"], "title": card["name"],
                                 "text": comment_text(it, c), "url": c["url"], "author": c["author"]})
     return actions, warnings
@@ -257,6 +290,8 @@ def describe(a):
         return "MOVE     %s -> %s   (%s)" % (k, a["to"], a["title"][:50])
     if a["op"] == "labels":
         return "LABELS   %s +%s -%s   (%s)" % (k, ",".join(a["add_names"]) or "-", ",".join(a["remove_names"]) or "-", a["title"][:40])
+    if a["op"] == "edit_comment":
+        return "EDIT     %s comment by %s   %s" % (k, a["author"], a["url"])
     return "COMMENT  %s by %s   %s" % (k, a["author"], a["url"])
 
 
@@ -296,9 +331,15 @@ class Trello:
                 labels.setdefault(x["name"], x["id"])
         return {"lists": {x["name"]: x["id"] for x in ls}, "labels": labels, "cards": cs}
 
-    def card_comments(self, card_id):
+    def card_comment_records(self, card_id):
         r = self._req("GET", "/cards/%s/actions" % card_id, {"filter": "commentCard", "limit": "1000"})
-        return [x["data"].get("text", "") for x in r]
+        return [(x["id"], x["data"].get("text", "")) for x in r]
+
+    def card_comments(self, card_id):
+        return [t for _, t in self.card_comment_records(card_id)]
+
+    def edit_comment(self, card_id, comment_id, text):
+        return self._req("PUT", "/cards/%s/actions/%s/comments" % (card_id, comment_id), {"text": text})
 
     def create_card(self, list_id, name, desc, label_ids):
         return self._req("POST", "/cards", {"idList": list_id, "name": name, "desc": desc,
@@ -331,6 +372,8 @@ def apply_actions(actions, client, board):
                 client.add_label(a["card"], l)
         elif a["op"] == "comment":
             client.add_comment(a["card"], a["text"])
+        elif a["op"] == "edit_comment":
+            client.edit_comment(a["card"], a["comment_id"], a["text"])
     return len(actions)
 
 
@@ -353,6 +396,9 @@ class _Fake:
 
     def add_comment(self, *a):
         self.writes.append(("comment",) + a)
+
+    def edit_comment(self, *a):
+        self.writes.append(("edit_comment",) + a)
 
 
 def self_test():
@@ -422,6 +468,29 @@ def self_test():
     cb = dict(c, bot=True)
     a, _ = plan([item("Issue", 2, comments=[cb])], board, R, none)
     check("bot comments are skipped", a == [])
+    ce = dict(c, body="corrected text", updated="2026-12-24T07:44:00Z", new=True)
+    old_txt = comment_text(item("Issue", 2), dict(c, body="wrong text"))
+    recs = lambda cid: [("act1", old_txt), ("act2", "my own note about " + c["url"])]
+    txts = lambda cid: [t for _, t in recs(cid)]
+    a, _ = plan([item("Issue", 2, comments=[ce])], board, R, txts, existing_records=recs)
+    check("edited GitHub comment updates the mirror in place (one edit, right id, marked edited)",
+          len(a) == 1 and a[0]["op"] == "edit_comment" and a[0]["comment_id"] == "act1"
+          and "corrected text" in a[0]["text"] and "edited 2026-12-24 07:44" in a[0]["text"] and a[0]["text"].endswith(c["url"]))
+    done = lambda cid: [("act1", a[0]["text"])]
+    a2, _ = plan([item("Issue", 2, comments=[ce])], board, R, lambda cid: [t for _, t in done(cid)], existing_records=done)
+    check("running it again after the edit changes nothing (no loop)", a2 == [])
+    human = lambda cid: [("h1", "my own note about " + c["url"])]
+    a, _ = plan([item("Issue", 2, comments=[ce])], board, R, lambda cid: [t for _, t in human(cid)], existing_records=human)
+    check("a human-written note that mentions the link is never edited", a == [])
+    a, _ = plan([item("Issue", 2, comments=[ce])], board, R, txts)
+    check("without comment records (offline snapshot) no edits are planned", a == [])
+    cold = dict(ce, new=False)
+    a, _ = plan([item("Issue", 2, comments=[cold])], board, R, none, existing_records=lambda cid: [])
+    check("an edited comment that was never mirrored is not backfilled", a == [])
+    f3 = _Fake()
+    a, _ = plan([item("Issue", 2, comments=[ce])], board, R, txts, existing_records=recs)
+    apply_actions(a, f3, board)
+    check("apply sends one edit_comment write", [w[0] for w in f3.writes] == ["edit_comment"] and f3.writes[0][2] == "act1")
     bad = {"lists": {"Issue Open": "x"}, "labels": {}, "cards": []}
     a, w = plan([item("Issue", 1, open_=False), item("Issue", 2, open_=False)], bad, R, none)
     check("missing list on the board warns once and does not crash", a == [] and len(w) == 1)
@@ -454,6 +523,17 @@ def self_test():
     check("discussion parsing: closed state, replies included, deleted author tolerated",
           not d["open"] and [c["url"] for c in d["comments"]] == ["u1", "u2"] and d["comments"][1]["author"] == "ghost")
     far = "2999-01-01T00:00:00Z"
+    cm2 = [dict(cm[1], updated_at="2026-12-24T07:00:00Z")]
+    ed = {(i["kind"], i["number"]): i for i in issue_items(iss, cm2, "2026-12-22T00:00:00Z")}[("Issue", 1)]["comments"]
+    check("REST: old comment edited inside the window is kept, flagged not-new and edited",
+          len(ed) == 1 and ed[0]["new"] is False and is_edited(ed[0]))
+    nodes2 = [dict(nodes[0], comments={"nodes": [{"url": "u9", "createdAt": "2026-12-01T00:00:00Z", "lastEditedAt": "2026-12-24T07:00:00Z",
+                                                "bodyText": "e", "author": {"login": "a", "__typename": "User"}, "replies": {"nodes": []}}]})]
+    dd = discussion_items(nodes2, "2026-12-22T00:00:00Z")[0]["comments"]
+    check("discussion: old comment edited inside the window is kept, flagged not-new and edited",
+          len(dd) == 1 and dd[0]["new"] is False and is_edited(dd[0]))
+    check("discussion: old unedited comment stays out", discussion_items([dict(nodes2[0], comments={"nodes": [{"url": "u8", "createdAt": "2026-12-01T00:00:00Z",
+          "lastEditedAt": None, "bodyText": "e", "author": None, "replies": {"nodes": []}}]})], "2026-12-22T00:00:00Z")[0]["comments"] == [])
     check("cutover date wins when it is later than now-hours", effective_since(30, far) == far)
     check("window start is used when the cutover is long past", effective_since(30, "2000-01-01T00:00:00Z") == since_iso(30)
           or effective_since(30, "2000-01-01T00:00:00Z") >= "2020")
@@ -507,6 +587,7 @@ def main(argv=None):
             board, client = snap, None
             known = snap.get("comments", {})
             existing = lambda cid: known.get(cid, [])
+            records = None  # an offline snapshot has no comment ids, so edits are not planned
         else:
             key, tok, bd = (os.environ.get(k) for k in ("TRELLO_KEY", "TRELLO_TOKEN", "TRELLO_BOARD"))
             if not (key and tok and bd):
@@ -515,7 +596,8 @@ def main(argv=None):
             client = Trello(key, tok, bd)
             board = client.load_board()
             existing = client.card_comments
-        actions, warnings = plan(items, board, a.repo, existing, a.include_bots)
+            records = client.card_comment_records
+        actions, warnings = plan(items, board, a.repo, existing, a.include_bots, records)
     except (RuntimeError, OSError, ValueError, KeyError) as e:
         print("ERROR: %s" % e, file=sys.stderr)
         return 1
