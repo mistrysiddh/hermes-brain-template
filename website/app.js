@@ -1058,7 +1058,7 @@ const MCP_SIMULATIONS = {
     "Never push git commits directly from background cron jobs",
     "No marketing fluff or preamble"
   ],
-  "target_environments": ["Local Linux Docker", "ThinkPad"]
+  "target_environments": ["Local Linux Docker"]
 }`
   },
   stage_memory_candidate: {
