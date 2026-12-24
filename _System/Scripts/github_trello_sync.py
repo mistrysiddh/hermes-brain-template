@@ -265,18 +265,20 @@ class Trello:
     API = "https://api.trello.com/1"
 
     def __init__(self, key, token, board):
-        self.auth = 'OAuth oauth_consumer_key="%s", oauth_token="%s"' % (key, token)
-        self.board = board
+        # key/token go in the query string, Trello's standard form. They are never printed:
+        # errors below report only the path without the query.
+        self.cred = {"key": key.strip(), "token": token.strip()}
+        self.board = board.strip()
 
     def _req(self, method, path, params=None):
         params = params or {}
         data, url = None, self.API + path
         if method in ("POST", "PUT"):
             data = urllib.parse.urlencode(params).encode()
-        elif params:
-            url += "?" + urllib.parse.urlencode(params)
-        req = urllib.request.Request(url, data=data, method=method,
-                                     headers={"Authorization": self.auth, "Accept": "application/json"})
+            url += "?" + urllib.parse.urlencode(self.cred)
+        else:
+            url += "?" + urllib.parse.urlencode(dict(params, **self.cred))
+        req = urllib.request.Request(url, data=data, method=method, headers={"Accept": "application/json"})
         try:
             with urllib.request.urlopen(req, timeout=30) as r:
                 body = r.read()
