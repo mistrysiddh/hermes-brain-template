@@ -2,9 +2,10 @@
 
 Available skills:
 - borg: Artifact intake/TRUST/ART adapters, record schema, pipeline agents
-- skill_pack: Education skill packs - question users, self-evaluate, model routing
-- paper_mapping: Paper research via OpenAlex API + Inciteful.XYZ features
 - system_one: System One Memory OS — invariants, storage, data model, decision layer
+
+skill_pack and paper_mapping used to live here. They moved to _System/Scripts/ on
+2026-11-09 and are not importable from this package.
 
 All skills are multi-harness compliant:
 - --vault CLI arg, deferred path resolution
@@ -15,6 +16,6 @@ All skills are multi-harness compliant:
 
 __version__ = "1.0.0"
 
-from hermes_brain_skills import borg, skill_pack, paper_mapping, system_one
+from hermes_brain_skills import borg, system_one
 
-__all__ = ["borg", "skill_pack", "paper_mapping", "system_one", "__version__"]
+__all__ = ["borg", "system_one", "__version__"]
