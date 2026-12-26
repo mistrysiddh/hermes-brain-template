@@ -88,6 +88,8 @@ SEVERITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
 # ---------------------------------------------------------------------------
 WIKILINK_RE = re.compile(r"\[\[([^\]]+)\]\]")
 FRONTMATTER_RE = re.compile(r"^---\s*\n(.*?)\n---\s*\n", re.S)
+# Repo-facing docs at the vault root. GitHub renders their frontmatter as a table.
+GITHUB_ROOT_DOCS = ("README.md", "SECURITY.md", "CODE_OF_CONDUCT.md", "CONTRIBUTING.md")
 
 
 def critique_vault():
@@ -176,6 +178,10 @@ def critique_vault():
                 continue
             # Skip templates and canvases (they intentionally may not have frontmatter)
             if f in ("TEMPLATE.md",) or f.endswith(".canvas"):
+                continue
+            # Skip the repo-facing docs at the vault root. GitHub shows YAML
+            # frontmatter in these as a table at the top of the page.
+            if rel in GITHUB_ROOT_DOCS:
                 continue
             content = read_file(full)
             if not FRONTMATTER_RE.match(content):
@@ -823,6 +829,26 @@ def run_self_test():
         passed += 1
     except AssertionError as e:
         print(f"❌ Test 5 failed: {e}")
+        failed += 1
+    finally:
+        shutil.rmtree(tmp)
+
+    # Test 5b: root GitHub docs are not flagged (GitHub shows their frontmatter as a table),
+    # but the same file name inside a folder, and ordinary notes, still are.
+    tmp = tempfile.mkdtemp()
+    try:
+        os.makedirs(os.path.join(tmp, "Notes"))
+        for rel in ("README.md", "SECURITY.md", os.path.join("Notes", "README.md"), os.path.join("Notes", "plain.md")):
+            with open(os.path.join(tmp, rel), "w") as f:
+                f.write("# Plain\n\nNo frontmatter.\n")
+        init_paths(tmp)
+        flagged = sorted(x["file"] if "file" in x else x.get("path", "") for x in critique_vault()
+                         if x["category"] == "missing_frontmatter")
+        assert len(flagged) == 2 and all(p.replace("\\", "/").startswith("Notes/") for p in flagged), flagged
+        print("✅ Test 5b: root README/SECURITY skipped, nested README and plain notes still flagged")
+        passed += 1
+    except AssertionError as e:
+        print(f"❌ Test 5b failed: {e}")
         failed += 1
     finally:
         shutil.rmtree(tmp)
