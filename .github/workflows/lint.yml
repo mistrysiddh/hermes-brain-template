@@ -233,6 +233,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Run the borg TRUST scan self-tests
+        run: python -m hermes_brain_skills.borg.pipeline.trust_scan --test
       - name: Build the wheel, install it in a clean venv and smoke-test it
         run: |
           set -euo pipefail

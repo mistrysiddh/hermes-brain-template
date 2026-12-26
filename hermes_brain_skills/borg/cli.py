@@ -1270,11 +1270,13 @@ def build_parser() -> argparse.ArgumentParser:
         "--model-validate", action="store_true", help="Validate record schema"
     )
 
-    # TRUST scan (stub)
-    p_trust = sub.add_parser("trust", help="TRUST security scan")
+    # TRUST scan
+    p_trust = sub.add_parser("trust", help="TRUST security scan (static checks)")
     p_trust.add_argument(
-        "--trust-scan", action="store_true", help="Run TRUST checks"
+        "--trust-scan", action="store_true", help="Run TRUST static checks on --path"
     )
+    p_trust.add_argument("--path", help="file or directory to scan")
+    p_trust.add_argument("--json", action="store_true", help="print the full report as JSON")
 
     # ART absorb (stub)
     p_art = sub.add_parser("art", help="ART absorption adapters")
@@ -1339,8 +1341,9 @@ def main() -> int:
 
     if args.command == "trust":
         if args.trust_scan:
-            print("TRUST scan — coming in Phase 1 (already released)")
-            return 0
+            from .pipeline import trust_scan
+            argv = ["--path", args.path] if args.path else []
+            return trust_scan.main(argv + (["--json"] if args.json else []))
         print("Use --trust-scan")
         return 1
 
