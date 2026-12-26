@@ -330,15 +330,73 @@ def no_permission_ask(text):
     return [p for p in _PERMISSION_ASKS if re.search(p, low)]
 
 
-def decide_next(tasks, today, energy="normal"):
-    """Pick one next action and say why. At most one short question when the
-    plan is empty. Never offers a menu."""
+_STOP = frozenset("this that with from have will your what when then than them they were been into just also about need want should would could there their".split())
+_INTENT = re.compile(
+    r"\b(?:need to|have to|got to|gotta|must|want to|going to|should|supposed to|plan to|trying to)\s+"
+    r"([^.!?\n]{3,80})", re.I)
+_TIE_NOTE = "tie on energy and estimate"
+
+
+def _words(text):
+    return {w for w in re.findall(r"[a-z0-9]{4,}", (text or "").lower()) if w not in _STOP}
+
+
+def _history_score(task, history):
+    """How strongly recent chat points at this task. Later lines weigh more.
+    0 means the chat never mentions it."""
+    mine = _words(task.get("title"))
+    if not mine or not history:
+        return 0.0
+    n = len(history)
+    return sum(len(mine & _words(line)) * (i + 1) / n for i, line in enumerate(history))
+
+
+def _stated_intention(history):
+    """Most recent 'I need to ...' style phrase in the chat, or None."""
+    for line in reversed(history or []):
+        found = _INTENT.findall(line or "")
+        if found:
+            return found[-1].strip().rstrip(",;:")
+    return None
+
+
+def decide_next(tasks, today, energy="normal", history=None):
+    """Pick one next action and say why. Infer first: when items tie, or the
+    plan is empty, use recent chat `history` (list of strings, newest last).
+    Ask at most one short question, and only when the chat gives nothing.
+    Never offers a menu."""
     plan = plan_day(tasks, today, energy=energy, overloaded=True)
-    if plan["next_action"]:
-        return {"next": plan["next_action"],
+    focus = plan["focus"]
+    if focus:
+        key = lambda t: (t.get("energy"), _est(t))
+        tied = [t for t in focus if key(t) == key(focus[0])]
+        if len(tied) > 1:
+            scored = sorted(((_history_score(t, history), -i, t) for i, t in enumerate(tied)),
+                            key=lambda x: (x[0], x[1]), reverse=True)
+            if scored[0][0] > 0 and scored[0][0] > scored[1][0]:
+                return {"next": scored[0][2].get("title"),
+                        "why": "tied on energy and estimate; you talked about this one most recently",
+                        "inferred": True, "question": None}
+            return {"next": focus[0].get("title"),
+                    "why": "%s, chat does not separate them; kept plan order" % _TIE_NOTE,
+                    "inferred": False, "question": None}
+        return {"next": focus[0].get("title"),
                 "why": "easiest live item that keeps momentum",
-                "question": None}
-    return {"next": None, "why": "no live item is due or on deck",
+                "inferred": False, "question": None}
+    if history:
+        pool = [t for t in tasks if t.get("state") in ("TODO", "NEXT", "DOING")]
+        best = max(pool, key=lambda t: _history_score(t, history), default=None)
+        if best is not None and _history_score(best, history) > 0:
+            return {"next": best.get("title"),
+                    "why": "nothing is due or on deck; this open item matches what you said in chat",
+                    "inferred": True, "question": None}
+        intent = _stated_intention(history)
+        if intent:
+            return {"next": intent,
+                    "why": "nothing is due or on deck; taken from what you said you need to do",
+                    "inferred": True, "question": None}
+    return {"next": None, "why": "no live item is due or on deck, and the chat gives no lead",
+            "inferred": False,
             "question": "What is the one thing that must move today?"}
 
 
@@ -620,6 +678,38 @@ def run_self_test():
     check("transition returns exactly one next action, never the finished one",
           next_action_at_transition(tasks, just_finished_id=2) == "File receipts")
     check("transition with nothing live returns None", next_action_at_transition([], None) is None)
+
+    # 6b infer first (#98): chat history breaks ties and fills an open plan
+    tie = [task(11, "Update budget sheet", "Admin", 15), task(12, "Renew passport form", "Admin", 15)]
+    plain = decide_next(tie, T)
+    check("tie without chat keeps plan order (title order) and does not ask",
+          plain["next"] == "Renew passport form" and plain["question"] is None and plain["inferred"] is False)
+    hint = decide_next(tie, T, history=["morning", "the passport appointment is Friday", "ugh"])
+    check("tie is broken by what the chat mentioned", hint["next"] == "Renew passport form" and hint["inferred"] is True)
+    flip = decide_next(tie, T, history=["need the budget numbers"])
+    check("the same rule picks the other item when the chat points there", flip["next"] == "Update budget sheet")
+    both = decide_next(tie, T, history=["budget passport"])
+    check("a chat that mentions both equally falls back to plan order, no question",
+          both["next"] == "Renew passport form" and both["question"] is None and both["inferred"] is False)
+    recent = decide_next(tie, T, history=["passport", "passport", "lunch plans", "budget"])
+    check("a later mention outweighs two earlier ones (recency, not raw count)", recent["next"] == "Update budget sheet")
+    check("a clear winner is not second-guessed by chat",
+          decide_next(tasks, T, history=["I keep thinking about the big report"])["next"] == "Reply to Sam")
+    openplan = [task(21, "Book dentist", "Admin", 10, state="TODO")]
+    got = decide_next(openplan, T, history=["need to sort out the dentist soon"])
+    check("empty plan uses an open item the chat mentions",
+          got["next"] == "Book dentist" and got["inferred"] is True and got["question"] is None)
+    intent = decide_next([], T, history=["long day", "I have to email the landlord about the heating."])
+    check("empty plan uses a stated intention",
+          intent["next"] == "email the landlord about the heating" and intent["question"] is None)
+    check("the newest stated intention wins",
+          decide_next([], T, history=["I need to call mum", "I want to finish the slides"])["next"] == "finish the slides")
+    check("empty plan and a chat with no lead still asks one short question",
+          decide_next([], T, history=["hello", "nice weather"])["question"] is not None
+          and decide_next([], T, history=["hello"])["next"] is None)
+    check("no history behaves exactly as before", decide_next([], T, history=None)["question"] is not None)
+    check("inference never produces a permission-ask phrasing",
+          all(no_permission_ask(decide_next(tie, T, history=["passport"])["why"]) == [] for _ in (0,)))
 
     # 14 triage
     check("7 routes", len(TRIAGE_ROUTES) == 7)
