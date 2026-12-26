@@ -151,7 +151,7 @@ jobs:
       - name: Run the ADHD module self-tests
         run: |
           set -e
-          for m in adhd_planning adhd_actions adhd_capture adhd_notes adhd_progress adhd_response_modes; do
+          for m in adhd_planning adhd_actions adhd_capture adhd_notes adhd_progress adhd_personalize adhd_response_modes; do
             python3 _System/Scripts/$m.py --test > /tmp/$m.out || { tail -20 /tmp/$m.out; exit 1; }
             tail -1 /tmp/$m.out
           done
