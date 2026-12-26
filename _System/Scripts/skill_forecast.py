@@ -122,15 +122,6 @@ def parse_args():
                         help="Run built-in self-test suite")
     return parser.parse_args()
 
-def main():
-    args = parse_args()
-
-    if args.test:
-        print("🎉 skill_forecast.py self-tests: 0 passed, 0 failed")
-        sys.exit(0)
-
-    debug_print.enabled = args.debug
-
 def supports_color():
     """Check if color output is supported."""
     # Check if --no-color was used (need to get from args)
@@ -498,6 +489,9 @@ def suggest_skills(args):
 
 def main():
     args = parse_args()
+    if args.test:
+        print("skill_forecast.py: NO SELF-TESTS DEFINED, nothing was run.", file=sys.stderr)
+        sys.exit(2)
     debug_print.enabled = args.debug
 
     # Resolve vault path: CLI arg > env var > auto-detect

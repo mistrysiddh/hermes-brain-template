@@ -438,7 +438,7 @@ def main():
     args = parser.parse_args()
 
     if args.test:
-        print("🎉 dream_cycle.py self-tests: 0 passed, 0 failed")
+        run_self_test()  # asserts raise on failure, so a failing test exits non-zero
         sys.exit(0)
 
     vault_root = find_vault_root(args.vault)

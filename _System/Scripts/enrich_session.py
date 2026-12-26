@@ -125,6 +125,50 @@ def process_file(filepath):
         print(f"  Failed to write {filepath}: {e}")
         return False
 
+def run_self_test():
+    """Real self-tests for the frontmatter helpers and process_file. Returns True when all pass."""
+    import tempfile
+    import shutil
+    results = []
+
+    def check(name, cond):
+        results.append((name, bool(cond)))
+
+    check("has_frontmatter: true with a leading ---", has_frontmatter("---\na: b\n---\nbody"))
+    check("has_frontmatter: false without one", not has_frontmatter("just text"))
+    fm, body = extract_frontmatter_and_body("---\nsummary: hi\ntitle: T\n---\nthe body")
+    check("extract: keys parsed", fm == {"summary": "hi", "title": "T"})
+    check("extract: body returned without frontmatter", body == "the body")
+    fm2, body2 = extract_frontmatter_and_body("no frontmatter here")
+    check("extract: no frontmatter gives {} and the original text", fm2 == {} and body2 == "no frontmatter here")
+    check("set_frontmatter round-trips", extract_frontmatter_and_body(set_frontmatter({"summary": "x"}, "b")) == ({"summary": "x"}, "b"))
+    check("generate_summary: first non-empty line", generate_summary("\n\n  First line  \nsecond") == "First line")
+    long_summary = generate_summary("x" * 250)
+    check("generate_summary: long line cut to 200 plus ellipsis", len(long_summary) == 203 and long_summary.endswith("..."))
+    check("generate_summary: empty body", generate_summary("   \n \n") == "(no content)")
+    tmp = tempfile.mkdtemp(prefix="hb-enrich-test-")
+    try:
+        p = os.path.join(tmp, "s.md")
+        with open(p, "w", encoding="utf-8") as f:
+            f.write("First line\nmore text")
+        check("process_file: adds a summary to a bare file", process_file(p) is True)
+        with open(p, encoding="utf-8") as f:
+            written = f.read()
+        check("process_file: summary written as frontmatter", written.startswith("---\nsummary: First line\n---\n"))
+        check("process_file: second run changes nothing", process_file(p) is False)
+        q = os.path.join(tmp, "has.md")
+        with open(q, "w", encoding="utf-8") as f:
+            f.write("---\nsummary: mine\n---\nbody")
+        check("process_file: existing summary is left alone", process_file(q) is False)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    failed = [n for n, ok in results if not ok]
+    for n, ok in results:
+        print(("PASS " if ok else "FAIL ") + n)
+    print("enrich_session.py self-tests: %d passed, %d failed" % (len(results) - len(failed), len(failed)))
+    return not failed
+
+
 def main():
     import argparse
     parser = argparse.ArgumentParser(description="Add summary frontmatter to session markdown files.")
@@ -143,8 +187,7 @@ def main():
     args = parser.parse_args()
 
     if args.test:
-        print("🎉 enrich_session.py self-tests: 0 passed, 0 failed")
-        sys.exit(0)
+        sys.exit(0 if run_self_test() else 1)
 
     # Resolve vault path before using DAILY default
     if args.vault:

@@ -64,8 +64,8 @@ def main():
     args = parse_args()
 
     if args.test:
-        print("🎉 semantic_search.py self-tests: 0 passed, 0 failed")
-        sys.exit(0)
+        print("semantic_search.py: NO SELF-TESTS DEFINED, nothing was run.", file=sys.stderr)
+        sys.exit(2)
 
     # Check VAULT after parsing (so --help works without it)
     def resolve_vault():

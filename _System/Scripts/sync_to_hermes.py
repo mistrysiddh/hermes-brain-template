@@ -207,6 +207,42 @@ def generate_context_preamble(vault_root, facts, dry_run=False):
 
     return preamble_text
 
+def run_self_test():
+    """Real self-tests for find_dir and extract_approved_facts. Returns True when all pass."""
+    import tempfile
+    import shutil
+    from pathlib import Path as _P
+    results = []
+
+    def check(name, cond):
+        results.append((name, bool(cond)))
+
+    tmp = _P(tempfile.mkdtemp(prefix="hb-sync-test-"))
+    try:
+        check("find_dir: falls back to the first candidate when none exists",
+              find_dir(tmp, ("04-Archives", "Memory-Review"), "Memory-Review") == tmp / "04-Archives" / "Memory-Review")
+        mr = tmp / "04-Archives" / "Memory-Review"
+        mr.mkdir(parents=True)
+        check("find_dir: finds an existing directory", find_dir(tmp, ("04-Archives", "Memory-Review"), "Memory-Review") == mr)
+        check("extract: empty vault gives no facts", extract_approved_facts(tmp) == [])
+        (mr / "Promotion-Candidates.md").write_text(
+            "- [x] Fact A\n- [ ] Fact B\n- [x] fact a\n- [X] Fact C <!-- id -->\n", encoding="utf-8")
+        facts = extract_approved_facts(tmp)
+        texts = [f["text"] for f in facts]
+        check("extract: only checked boxes", "Fact B" not in texts)
+        check("extract: case-insensitive duplicate removed", texts.count("Fact A") + texts.count("fact a") == 1)
+        check("extract: trailing html comment stripped", "Fact C" in texts)
+        check("extract: source recorded", all(f["source"] == "Promotion-Candidates.md" for f in facts))
+        check("extract: 2 facts in total", len(facts) == 2)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    failed = [n for n, ok in results if not ok]
+    for n, ok in results:
+        print(("PASS " if ok else "FAIL ") + n)
+    print("sync_to_hermes.py self-tests: %d passed, %d failed" % (len(results) - len(failed), len(failed)))
+    return not failed
+
+
 def main():
     parser = argparse.ArgumentParser(description="Bidirectional memory sync for Hermes Brain")
     parser.add_argument(
@@ -223,8 +259,7 @@ def main():
     args = parser.parse_args()
 
     if args.test:
-        print("🎉 sync_to_hermes.py self-tests: 0 passed, 0 failed")
-        sys.exit(0)
+        sys.exit(0 if run_self_test() else 1)
 
     vault_root = find_vault_root(args.vault or args.vault_pos)
     print(f"🧠 Hermes Brain Bidirectional Sync — Target Vault: {vault_root}")

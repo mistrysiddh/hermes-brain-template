@@ -433,7 +433,7 @@ def main(args=None):
         args = parse_args()
 
     if args.test:
-        print("🎉 knowledge_synthesis.py self-tests: 0 passed, 0 failed")
+        run_self_test()  # asserts raise on failure, so a failing test exits non-zero
         sys.exit(0)
 
     vault_root = init_paths_and_resolve(args.vault)

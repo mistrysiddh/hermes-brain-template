@@ -22,12 +22,6 @@ except ImportError:
     from hermes_session_sync import sync_sessions, resolve_vault
 
 
-def run_self_test():
-    """Built-in self-test suite."""
-    print(f"🎉 {os.path.basename(__file__)} self-tests: 0 passed, 0 failed")
-    return True
-
-
 
 def main():
     parser = argparse.ArgumentParser(description="Instant Hermes session archiver")
@@ -44,8 +38,8 @@ def main():
 
     args = parser.parse_args()
     if args.test:
-        print(f"🎉 {os.path.basename(__file__)} self-tests: 0 passed, 0 failed")
-        sys.exit(0)
+        print(f"{os.path.basename(__file__)}: NO SELF-TESTS DEFINED, nothing was run.", file=sys.stderr)
+        sys.exit(2)
 
 
     vault = resolve_vault(args.vault)

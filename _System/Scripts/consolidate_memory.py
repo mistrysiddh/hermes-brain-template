@@ -184,6 +184,39 @@ def get_vault(explicit_vault=None):
     return None
 
 
+def run_self_test():
+    """Real self-tests for the pure helpers. Returns True when all pass."""
+    results = []
+
+    def check(name, cond):
+        results.append((name, bool(cond)))
+
+    h1, _ = fact_hash("Prefers  Dark Mode!")
+    h2, _ = fact_hash("prefers dark mode")
+    check("fact_hash ignores case, spacing and punctuation", h1 == h2)
+    check("fact_hash differs for different facts", fact_hash("uses vim")[0] != fact_hash("uses emacs")[0])
+    check("fact_hash is a 40-char sha1 hex", len(h1) == 40 and all(c in "0123456789abcdef" for c in h1))
+    check("api key is a secret", is_secret_regex("my api_key is abc"))
+    check("bearer token is a secret", is_secret_regex("Authorization: Bearer abcdef1234567890"))
+    check("private key header is a secret", is_secret_regex("-----BEGIN RSA PRIVATE KEY-----"))
+    check("normal sentence is not a secret", not is_secret_regex("Prefers short commit messages"))
+    check("is_secret wraps the regex check", is_secret("password: hunter2") and not is_secret("likes tea"))
+    check("transient status is flagged", is_likely_transient("The service is stopped"))
+    check("durable preference is not transient", not is_likely_transient("Prefers dark mode"))
+    bullets = parse_bullet_entries("- orphan before any date\n## 2026-12-01\n- fact one\n- fact two\n## 2026-12-02\n- fact three")
+    check("bullets: 3 entries, orphan bullet ignored", len(bullets) == 3 and bullets[0]["text"] == "fact one")
+    check("bullets: dates attached to the right header", [b["date"] for b in bullets] == ["2026-12-01", "2026-12-01", "2026-12-02"])
+    table = parse_table_entries("| Title | Created | Summary |\n|---|---|---|\n| A | 2026-12-01 | did x |\n| B | notadate | y |")
+    check("table: only the row with a real date is kept", len(table) == 1 and table[0]["text"] == "A — did x")
+    decided = parse_decided_from_candidates("- [x] fact one `#abcdef12`\n- [ ] fact two `#12345678`")
+    check("decided: only checked boxes are returned", list(decided) == ["abcdef12"])
+    failed = [n for n, ok in results if not ok]
+    for n, ok in results:
+        print(("PASS " if ok else "FAIL ") + n)
+    print("consolidate_memory.py self-tests: %d passed, %d failed" % (len(results) - len(failed), len(failed)))
+    return not failed
+
+
 def main():
     parser = argparse.ArgumentParser(description="Hermes Brain nightly memory consolidation")
     parser.add_argument(
@@ -202,8 +235,7 @@ def main():
     args = parser.parse_args()
 
     if args.test:
-        print("🎉 consolidate_memory.py self-tests: 0 passed, 0 failed")
-        sys.exit(0)
+        sys.exit(0 if run_self_test() else 1)
 
     vault = get_vault(args.vault or args.vault_root)
     if not vault:
