@@ -57,8 +57,11 @@ def init_paths(vault_path):
 # Helpers
 # ---------------------------------------------------------------------------
 def run(cmd, cwd=None):
-    """Run a shell command, return (returncode, stdout, stderr)."""
-    result = subprocess.run(cmd, shell=True, cwd=cwd or VAULT,
+    """Run a command given as an argument list; return (returncode, stdout, stderr).
+
+    No shell is used, so file names and commit messages cannot inject commands.
+    """
+    result = subprocess.run(cmd, cwd=cwd or VAULT,
                             capture_output=True, text=True)
     return result.returncode, result.stdout.strip(), result.stderr.strip()
 
@@ -66,10 +69,10 @@ def run(cmd, cwd=None):
 def git_commit(file_path, message):
     """Stage and commit a single file with the given message."""
     rel = os.path.relpath(file_path, VAULT)
-    code, out, err = run(f'git add "{rel}"')
+    code, out, err = run(["git", "add", "--", rel])
     if code != 0:
         return False, f"git add failed: {err}"
-    code, out, err = run(f'git commit -m "{message}"')
+    code, out, err = run(["git", "commit", "-m", message])
     if code != 0:
         return False, f"git commit failed: {err}"
     return True, out

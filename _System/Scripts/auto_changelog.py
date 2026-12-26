@@ -60,10 +60,13 @@ def init_paths(vault_path):
 # Helpers
 # ---------------------------------------------------------------------------
 def run_cmd(cmd, cwd=None):
-    """Run a shell command and return stdout, or empty string on failure."""
+    """Run a command given as an argument list; return stdout, or empty string on failure.
+
+    No shell is used, so tag names or other interpolated values cannot inject commands.
+    """
     try:
         result = subprocess.run(
-            cmd, shell=True, cwd=cwd or VAULT,
+            cmd, cwd=cwd or VAULT,
             capture_output=True, text=True, timeout=30,
         )
         return result.stdout.strip()
@@ -112,10 +115,13 @@ def parse_commit(subject):
 
 def get_git_log(since_ref=None):
     """Get list of commits from git log."""
+    fmt = "--pretty=format:%H|%s|%an|%ad"
     if since_ref:
-        cmd = f'git log {since_ref}..HEAD --pretty=format:"%H|%s|%an|%ad" --date=short'
+        if since_ref.startswith("-"):
+            return []  # never let a ref be read as a git option
+        cmd = ["git", "log", f"{since_ref}..HEAD", fmt, "--date=short"]
     else:
-        cmd = 'git log --pretty=format:"%H|%s|%an|%ad" --date=short'
+        cmd = ["git", "log", fmt, "--date=short"]
     output = run_cmd(cmd)
     if not output:
         return []
@@ -139,13 +145,13 @@ def get_git_log(since_ref=None):
 
 def get_latest_tag():
     """Get the most recent git tag."""
-    tag = run_cmd("git describe --tags --abbrev=0 2>/dev/null")
+    tag = run_cmd(["git", "describe", "--tags", "--abbrev=0"])
     return tag or None
 
 
 def get_tags():
     """Get all tags sorted by version."""
-    output = run_cmd("git tag --sort=-version:refname")
+    output = run_cmd(["git", "tag", "--sort=-version:refname"])
     if not output:
         return []
     return output.splitlines()
