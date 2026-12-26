@@ -341,6 +341,10 @@ def main():
         run_self_test()
         sys.exit(0)
 
+    vault_path = get_vault_path(args.vault)
+    hermes_mem = get_hermes_memory_path(args.hermes_memory)
+    promoter = MemoryPromoter(vault_path, hermes_mem)
+
     if args.review:
         # Interactive review mode
         cands = promoter.list_candidates()
@@ -424,10 +428,6 @@ def main():
             res = promoter.dismiss(cand['fact'], Path(cand['full_path']))
             fact_display = cand['fact'][:60] + ('...' if len(cand['fact']) > 60 else '')
             print("🗑️ Dismissed candidate: {}".format(fact_display))
-
-    vault_path = get_vault_path(args.vault)
-    hermes_mem = get_hermes_memory_path(args.hermes_memory)
-    promoter = MemoryPromoter(vault_path, hermes_mem)
 
     if args.list:
         cands = promoter.list_candidates()

@@ -937,7 +937,7 @@ def main() -> int:
         return 0 if result["ok"] else 1
 
     if args.command == "route":
-        targets = [t.strip() for t in args.targets.split(",") if c.strip() for c in [args.targets]] if args.targets else None
+        targets = [t.strip() for t in args.targets.split(",") if t.strip()] if args.targets else None
         result = search.route(
             query=args.query,
             query_type=args.query_type,
