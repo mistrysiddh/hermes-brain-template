@@ -476,10 +476,14 @@ def triage(item, today):
                 "reason": "not committed yet"}
     if re.search(r"\b(note|idea|remember|fyi|reference|quote|link)\b", low) and not due:
         return {"route": "brain-note", "reason": "information, no action"}
-    if re.search(r"\b(daily|weekly|every)\b", low) or (due and 0 <= (due - today).days <= 7):
-        return {"route": "operational", "reason": "due this week or recurring"}
+    if re.search(r"\b(jira|sprint|on-?call|sre|incident|outage|pager|ticket|standup)\b", low):
+        return {"route": "operational", "reason": "operational work (tickets, sprint, on-call)"}
+    if re.search(r"\b(daily|weekly|every)\b", low):
+        # The source files recurring items in a tickler, which is not one of the
+        # 7 buckets, so they stay in Active with the reason stated.
+        return {"route": "active", "reason": "recurring (a tickler in the source; kept in Active here)"}
     if item.get("project") or due:
-        return {"route": "active", "reason": "belongs to live work"}
+        return {"route": "active", "reason": "belongs to live work or has a date"}
     return {"route": None,
             "question": "Is this part of a live project, or just something for this week?"}
 
@@ -800,7 +804,14 @@ def run_self_test():
     check("note -> brain-note", triage({"text": "idea: weekly digest"}, T)["route"] == "brain-note")
     check("someday work", triage({"text": "someday redo the client onboarding"}, T)["route"] == "someday-work")
     check("someday personal", triage({"text": "maybe learn piano"}, T)["route"] == "someday-personal")
-    check("due this week -> operational", triage({"text": "pay rent", "due": "2026-12-27"}, T)["route"] == "operational")
+    check("single action due this week -> active, not operational",
+          triage({"text": "pay rent", "due": "2026-12-27"}, T)["route"] == "active")
+    check("operational means tickets, sprint and on-call work",
+          [triage({"text": x}, T)["route"] for x in ("fix the jira ticket for login", "cover on-call tonight")]
+          == ["operational", "operational"])
+    check("recurring stays in Active with the reason said",
+          triage({"text": "every day walk"}, T)["route"] == "active"
+          and "tickler" in triage({"text": "every day walk"}, T)["reason"])
     check("project item -> active", triage({"text": "draft chapter", "project": "P1"}, T)["route"] == "active")
     check("no rule fits -> a question, not a guess",
           triage({"text": "that thing"}, T)["route"] is None and "question" in triage({"text": "that thing"}, T))
