@@ -2042,8 +2042,8 @@ def run_reflex_redact(text="", dry_run=True):
     # Credential patterns to redact
     cred_patterns = [
         (r"Bearer\s+[A-Za-z0-9\-_.+/]+", "[REDACTED]"),
-        (r"sk-[A-Za-z0-9]{20,}", "[REDACTED]"),
-        (r"vck_[A-Za-z0-9]{20,}", "[REDACTED]"),
+        (r"sk-[A-Za-z0-9_\-]{20,}", "[REDACTED]"),
+        (r"vck_[A-Za-z0-9_\-]{20,}", "[REDACTED]"),
         (r"(?i)(api[_-]?key|secret|token|password)\s*[:=]\s*[^\s]+", r"\1=[REDACTED]"),
     ]
 
@@ -2441,6 +2441,9 @@ def run_self_test():
         assert result["slice_line_count"] <= 15
         assert "[REDACTED]" in result["redacted_text"]
         assert "sk-test-example-data-1234512" not in result["redacted_text"]
+        # modern keys contain hyphens and underscores (sk-proj-..., sk-ant-...); the whole key must go
+        k2 = "sk-" + "proj-" + "Ab1_" * 8
+        assert k2 not in run_reflex_redact("key " + k2 + " end")["redacted_text"]
     check("reflex_redact focused perception", test_reflex_redact)
 
     # Test 19: reflex structured recovery
