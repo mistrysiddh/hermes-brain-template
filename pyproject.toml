@@ -4,9 +4,9 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hermes-brain-skills"
-version = "1.0.0"
+dynamic = ["version"]
 description = "Multi-harness agent skills for the Hermes Brain Obsidian vault template"
-readme = "package_readme.md"
+readme = "README.md"
 requires-python = ">=3.10"
 authors = [
     { name = "Mistry Siddh", email = "siddh.mistry396321@gmail.com" },
@@ -34,10 +34,15 @@ classifiers = [
 ]
 
 [project.scripts]
-hermes-brain = "hermes_brain_skills.cli:main"
+# Only entry points that exist inside the installed package. skill_pack and
+# paper_mapping live in _System/Scripts and ship as their own zips in packages/.
 hermes-brain-borg = "hermes_brain_skills.borg.cli:main"
-hermes-brain-skill-pack = "hermes_brain_skills.skill_pack.cli:main"
-hermes-brain-paper-mapping = "hermes_brain_skills.paper_mapping.cli:main"
+
+[tool.setuptools.dynamic]
+version = { file = ["VERSION"] }
+
+[tool.setuptools.package-data]
+"hermes_brain_skills.borg.pipeline.prompts" = ["*.txt"]
 
 [tool.setuptools.packages.find]
 where = ["."]

@@ -5,7 +5,9 @@ tools:
   - repository
 ---
 
-# skill_pack.py — Skill Pack for Education
+# skill_pack — Skill Pack for Education
+
+Run from the repo root: `PYTHONPATH=_System/Scripts python -m skill_pack.cli --vault <path> --topic "<topic>"` (package in `_System/Scripts/skill_pack/`).
 
 DIY skill packs where the second brain can question users (like a tutor), self-evaluate its own answers, and route tasks between smarter and cheaper models based on complexity.
 

@@ -5,7 +5,9 @@ tools:
   - repository
 ---
 
-# paper_mapping.py — Paper Mapping Skill
+# paper_mapping — Paper Mapping Skill
+
+Run from the repo root: `PYTHONPATH=_System/Scripts python -m paper_mapping.cli --vault <path> --query "<paper title or DOI>"` (package in `_System/Scripts/paper_mapping/`).
 
 Paper discovery and citation-network mapping via the OpenAlex API (free, no key required for casual use). Finds related papers, citations, and same-author works for any seed paper.
 

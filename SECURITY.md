@@ -13,8 +13,8 @@ We release patches for security vulnerabilities. Which versions are eligible for
 
 | Version | Supported          |
 | ------- | ------------------ |
-| 1.22.x  | :white_check_mark: |
-| < 1.22  | :x:                |
+| 1.73.x  | :white_check_mark: |
+| < 1.73  | :x:                |
 
 ## Reporting a Vulnerability
 
