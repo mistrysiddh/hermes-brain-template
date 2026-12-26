@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Hermes Brain — ADHD Capture, triage & upkeep (Table 3, section "Capture, triage
+Hermes Brain - ADHD Capture, triage & upkeep (Table 3, section "Capture, triage
 & upkeep", issue #100).
 
 Rule-based checks and builders for the inbox, stale work, honest commitments and
