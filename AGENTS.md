@@ -126,10 +126,10 @@ python _System/Scripts/subagents/ingestor.py --vault /path/to/vault
 python _System/Scripts/converse_learn/orchestrator.py --vault <path> scan --days 14
 python _System/Scripts/position_mapping.py --vault /path/to/vault
 python _System/Scripts/position_mapping.py --vault /path/to/vault --apply
-python _System/Scripts/skill_pack.py --vault /path/to/vault --topic "<topic>"
-python _System/Scripts/skill_pack.py --vault <path> --self-eval --answer "<answer>"
-python _System/Scripts/paper_mapping.py --vault /path/to/vault --query "<paper title or DOI>"
-python _System/Scripts/paper_mapping.py --vault <path> --apply --query "<paper title or DOI>" --per-page 20
+PYTHONPATH=_System/Scripts python -m skill_pack.cli --vault /path/to/vault --topic "<topic>"
+PYTHONPATH=_System/Scripts python -m skill_pack.cli --vault <path> --self-eval --answer "<answer>"
+PYTHONPATH=_System/Scripts python -m paper_mapping.cli --vault /path/to/vault --query "<paper title or DOI>"
+PYTHONPATH=_System/Scripts python -m paper_mapping.cli --vault <path> --apply --query "<paper title or DOI>" --per-page 20
 python _System/Scripts/smart_memory.py --vault <path> add --content "..." --rel-type semantic --confidence 0.9
 python _System/Scripts/smart_memory.py --vault <path> retrieve --query "..." --rel-types semantic --top-k 5
 python _System/Scripts/smart_memory.py --vault <path> rag --query "..." --top-k 5
