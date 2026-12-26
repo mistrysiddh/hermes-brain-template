@@ -556,8 +556,8 @@ def sync_sessions(vault_path=None, session_id=None, since=None, enrich=False, ta
             # Cron-run sessions (the agent session that performed the cron
             # job itself) get routed to Cron/sessions/ instead of Daily/ so
             # they never mix with the user's real chat history (issue #10).
-            is_cron_session = fname.startswith("cron_") or (sid and sid.startswith("cron_"))
-            base_dir = cron_sessions_dir if is_cron_session else daily
+            is_cron_session_flag = is_cron_session(fname, sid, head)
+            base_dir = cron_sessions_dir if is_cron_session_flag else daily
 
             destdir = os.path.join(base_dir, y, mo, d)
             os.makedirs(destdir, exist_ok=True)
@@ -657,26 +657,51 @@ def sync_sessions(vault_path=None, session_id=None, since=None, enrich=False, ta
 
 
 
+def is_cron_session(fname, sid, head):
+    """True when this exported session is a scheduled-job run.
+
+    The export header is authoritative: it carries `source: "cron"`. Names are
+    only a fallback, because job runs come out as `local-<sha256>-...` as well
+    as `cron_<job>_...`, so a name prefix alone misses most of them (#10).
+    Only the header block is read (everything above the closing `---` line),
+    so chat text that happens to contain the same words cannot trigger it.
+    """
+    text = (head or "").replace("\r\n", "\n")
+    if text.startswith("---\n"):
+        text = text[4:]
+    header = re.split(r"^---[ \t]*$", text, maxsplit=1, flags=re.M)[0]
+    if re.search(r'^source:[ \t]*"?cron"?[ \t]*$', header, flags=re.M):
+        return True
+    return bool(fname.startswith("cron_") or (sid and sid.startswith("cron_")))
+
+
 def run_self_test():
-    """Built-in self-test suite. Verifies the script can be imported and
-    basic functions work."""
-    import tempfile
-    import shutil
+    """Self-tests for the cron-vs-chat routing (#10). Returns True when all pass."""
+    results = []
 
-    passed = 0
-    failed = 0
+    def check(name, cond):
+        results.append((name, bool(cond)))
 
-    def test(name, condition, msg=""):
-        nonlocal passed, failed
-        if condition:
-            passed += 1
-        else:
-            failed += 1
-
-    print(f"====== {os.path.basename(__file__)} Self-Tests ======")
-    print(f"🎉 Self-tests: {passed} passed, {failed} failed")
-    print("=" * 40)
-    return failed == 0
+    cron_head = 'session_id: "local-' + "ab12" * 16 + '"\ntitle: "x"\nsource: "cron"\ncreated_at: "2026-12-25T05:48:00Z"\n---\n\n# job\n'
+    chat_head = 'session_id: "20261016_160101_234dea"\ntitle: "x"\nsource: "cli"\ncreated_at: "2026-10-16T10:31:00Z"\n---\n\n# chat\n'
+    check("local- job run is cron by header", is_cron_session("local-" + "ab12" * 16 + "-job.md", "local-" + "ab12" * 16, cron_head))
+    check("normal chat is not cron", not is_cron_session("20261016_160101_234dea-x.md", "20261016_160101_234dea", chat_head))
+    check("a local- id is not cron by name alone", not is_cron_session("local-" + "ab12" * 16 + "-real-chat.md", "local-" + "ab12" * 16,
+                                                                      chat_head.replace('"20261016_160101_234dea"', '"local-x"')))
+    check("old cron_ file name still counts", is_cron_session("cron_abc_2026-12-25-x.md", None, chat_head))
+    check("old cron_ session id still counts", is_cron_session("x.md", "cron_abc_20261225", chat_head))
+    trap = chat_head + '\nWe discussed this line:\nsource: "cron"\nin the log.\n'
+    check("chat text below the header cannot trigger it", not is_cron_session("x.md", "20261016_1", trap))
+    check("CRLF header works", is_cron_session("x.md", "local-1", cron_head.replace("\n", "\r\n")))
+    check("leading --- fence format works", is_cron_session("x.md", "local-1", "---\n" + cron_head))
+    check("unquoted value works", is_cron_session("x.md", "local-1", "source: cron\n---\n"))
+    check("source cronjob-like value is not cron", not is_cron_session("x.md", "local-1", 'source: "cronos"\n---\n'))
+    check("empty or missing head is safe", not is_cron_session("x.md", None, "") and not is_cron_session("x.md", None, None))
+    failed = [n for n, ok in results if not ok]
+    for n, ok in results:
+        print(("PASS " if ok else "FAIL ") + n)
+    print("hermes_session_sync.py self-tests: %d passed, %d failed" % (len(results) - len(failed), len(failed)))
+    return not failed
 
 
 def main():
@@ -697,6 +722,9 @@ def main():
     parser.add_argument("--tag", action="store_true", help="Run tagger after sync")
     parser.add_argument("--verbose", action="store_true", help="Print detailed output")
     args = parser.parse_args()
+
+    if args.test:
+        sys.exit(0 if run_self_test() else 1)
 
     session_id = args.session_id
     # Read from stdin if explicitly invoked as a hook, with a timeout so it never hangs
