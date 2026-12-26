@@ -136,6 +136,34 @@ ENERGY_TAGS = ("Quick Win", "Deep Focus", "People", "Admin")
 DEFAULT_CURVE = ("Quick Win", "Deep Focus", "People", "Admin")
 FOCUS_LIMIT_OVERLOADED = 3   # "2-3 Focus items if big lists overwhelmed you"
 LIGHT_DAY_LIMIT = 5          # lighter load on a bad day
+RATING_MIN, RATING_MAX = 1, 5  # 5-point Likert scale for mood and energy (#98)
+_ENERGY_WORDS = ("low", "normal", "high")
+
+
+def parse_rating(value):
+    """Return an int 1..5, or None when `value` is not a valid rating.
+    Accepts 3 or "3". Rejects bool, 3.5, 0, 6 and text, so a typo never
+    turns into a guess."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        n = value
+    elif isinstance(value, str) and re.fullmatch(r"\s*[1-5]\s*", value):
+        n = int(value)
+    else:
+        return None
+    return n if RATING_MIN <= n <= RATING_MAX else None
+
+
+def energy_label(value):
+    """Map a 1-5 rating (or the old words low/normal/high) to low/normal/high.
+    1-2 low, 3 normal, 4-5 high. Raises ValueError on anything else."""
+    if isinstance(value, str) and value.strip().lower() in _ENERGY_WORDS:
+        return value.strip().lower()
+    n = parse_rating(value)
+    if n is None:
+        raise ValueError("energy must be 1-5 or low/normal/high, got %r" % (value,))
+    return "low" if n <= 2 else "normal" if n == 3 else "high"
 
 
 UNKNOWN_EST = 10 ** 6  # an item with no estimate is never assumed to be quick
@@ -184,13 +212,24 @@ def _fmt_item(t):
 
 
 def plan_day(tasks, today, energy="normal", overloaded=False,
-             curve=DEFAULT_CURVE):
+             curve=DEFAULT_CURVE, mood=None):
     """Build today's plan.
 
-    energy: "low" drops Deep Focus items that are not due today and caps the
-    list; "normal"/"high" keep everything. overloaded=True caps the focus list
-    at 3 and moves the rest to `deferred`.
+    energy: a 1-5 rating or low/normal/high. Low (1-2) drops Deep Focus items
+    that are not due today and caps the list at 5; rating 1 caps it at 3.
+    Normal/high keep everything. overloaded=True caps the focus list at 3 and
+    moves the rest to `deferred`.
+    mood: optional 1-5 rating. 1-2 caps the list at 5 but never drops Deep
+    Focus, because a low mood is not low energy. A bad rating raises
+    ValueError instead of being guessed.
     """
+    energy_rating = parse_rating(energy)
+    energy = energy_label(energy)
+    mood_rating = None
+    if mood is not None:
+        mood_rating = parse_rating(mood)
+        if mood_rating is None:
+            raise ValueError("mood must be 1-5, got %r" % (mood,))
     today = _date(today)
     cands = [t for t in tasks if _is_today_candidate(t, today)]
     deferred = []
@@ -204,11 +243,12 @@ def plan_day(tasks, today, energy="normal", overloaded=False,
                 keep.append(t)
         cands = keep
     ordered = momentum_order(cands, curve)
-    limit = None
-    if overloaded:
-        limit = FOCUS_LIMIT_OVERLOADED
-    elif energy == "low":
-        limit = LIGHT_DAY_LIMIT
+    limits = []
+    if overloaded or energy_rating == 1:
+        limits.append(FOCUS_LIMIT_OVERLOADED)
+    if energy == "low" or (mood_rating is not None and mood_rating <= 2):
+        limits.append(LIGHT_DAY_LIMIT)
+    limit = min(limits) if limits else None
     if limit is not None and len(ordered) > limit:
         deferred.extend(ordered[limit:])
         ordered = ordered[:limit]
@@ -228,6 +268,8 @@ def plan_day(tasks, today, energy="normal", overloaded=False,
         "total_line": line,
         "missing_estimates": missing,
         "next_action": ordered[0].get("title") if ordered else None,
+        "energy_rating": energy_rating,
+        "mood_rating": mood_rating,
     }
 
 
@@ -360,12 +402,12 @@ def _stated_intention(history):
     return None
 
 
-def decide_next(tasks, today, energy="normal", history=None):
+def decide_next(tasks, today, energy="normal", history=None, mood=None):
     """Pick one next action and say why. Infer first: when items tie, or the
     plan is empty, use recent chat `history` (list of strings, newest last).
     Ask at most one short question, and only when the chat gives nothing.
-    Never offers a menu."""
-    plan = plan_day(tasks, today, energy=energy, overloaded=True)
+    energy and mood take a 1-5 rating. Never offers a menu."""
+    plan = plan_day(tasks, today, energy=energy, overloaded=True, mood=mood)
     focus = plan["focus"]
     if focus:
         key = lambda t: (t.get("energy"), _est(t))
@@ -630,6 +672,46 @@ def run_self_test():
     check("overloaded keeps the rest as deferred",
           len(plan_day(many, T, overloaded=True)["deferred"]) == 7)
     check("low energy caps at 5", plan_day(many, T, energy="low")["count"] == 5)
+
+    # 1-5 rating for mood and energy (#98)
+    check("parse_rating accepts 1..5 and numeric strings",
+          [parse_rating(x) for x in (1, 3, 5, "2", " 4 ")] == [1, 3, 5, 2, 4])
+    check("parse_rating rejects 0, 6, 3.5, bool, text, None",
+          all(parse_rating(x) is None for x in (0, 6, -1, 3.5, True, False, "high", "", "3.5", "10", None)))
+    check("energy 1-2 is low, 3 normal, 4-5 high",
+          [energy_label(x) for x in (1, 2, 3, 4, 5)] == ["low", "low", "normal", "high", "high"])
+    check("old words still work", [energy_label(x) for x in ("low", "Normal", "HIGH")] == ["low", "normal", "high"])
+    bad = []
+    for x in (0, 6, "tired", None, 2.5):
+        try:
+            energy_label(x)
+        except ValueError:
+            bad.append(x)
+    check("an invalid energy raises instead of being guessed", len(bad) == 5)
+    check("energy rating 2 behaves like low: cap 5, defers undue Deep Focus",
+          plan_day(many, T, energy=2)["count"] == 5
+          and all(t["energy"] != "Deep Focus" for t in plan_day(tasks, T, energy=2)["focus"]))
+    check("energy rating 1 is stricter than 2: cap 3", plan_day(many, T, energy=1)["count"] == 3)
+    check("energy rating 3, 4 and 5 keep the full list", all(plan_day(many, T, energy=n)["count"] == 10 for n in (3, 4, 5)))
+    check("energy rating 1 still keeps Deep Focus that is due today",
+          plan_day(due_deep, T, energy=1)["count"] == 1)
+    check("rating is echoed back in the plan",
+          plan_day(many, T, energy="4", mood=2)["energy_rating"] == 4 and plan_day(many, T, mood=2)["mood_rating"] == 2)
+    check("word energy has no numeric rating", plan_day(many, T, energy="low")["energy_rating"] is None)
+    check("mood 1 and 2 cap at 5, mood 3-5 do not",
+          [plan_day(many, T, mood=m)["count"] for m in (1, 2, 3, 4, 5)] == [5, 5, 10, 10, 10])
+    check("low mood does not drop Deep Focus when energy is fine",
+          any(t["energy"] == "Deep Focus" for t in plan_day(tasks, T, energy=4, mood=1)["focus"]))
+    check("mood and energy never loosen each other's cap", plan_day(many, T, energy=1, mood=5)["count"] == 3)
+    check("overloaded still wins with a good mood", plan_day(many, T, energy=5, mood=5, overloaded=True)["count"] == 3)
+    mbad = []
+    for x in (0, 6, "sad", 3.5):
+        try:
+            plan_day(many, T, mood=x)
+        except ValueError:
+            mbad.append(x)
+    check("an invalid mood raises instead of being guessed", len(mbad) == 4)
+    check("decide_next accepts ratings", decide_next(tasks, T, energy=2, mood=2)["next"] is not None)
     check("future TODO is not planned today",
           plan_day([task(1, "Later", "Admin", 5, state="TODO", due="2027-01-05")], T)["count"] == 0)
 
@@ -783,7 +865,9 @@ def parse_args(argv=None):
     a = sub.add_parser("plan", help="print today's plan from a tasks JSON file")
     a.add_argument("--tasks", required=True)
     a.add_argument("--today", default=datetime.date.today().isoformat())
-    a.add_argument("--energy", choices=("low", "normal", "high"), default="normal")
+    a.add_argument("--energy", default="normal", metavar="1-5|low|normal|high",
+                   help="energy rating 1-5 (or low/normal/high)")
+    a.add_argument("--mood", default=None, metavar="1-5", help="mood rating 1-5")
     a.add_argument("--overloaded", action="store_true")
     b = sub.add_parser("triage", help="route one inbox item")
     b.add_argument("text")
@@ -799,7 +883,12 @@ def main(argv=None):
     if args.test:
         return 0 if run_self_test() else 1
     if args.cmd == "plan":
-        plan = plan_day(_load(args.tasks), args.today, energy=args.energy, overloaded=args.overloaded)
+        try:
+            plan = plan_day(_load(args.tasks), args.today, energy=args.energy,
+                            overloaded=args.overloaded, mood=args.mood)
+        except ValueError as e:
+            print("error: %s" % e, file=sys.stderr)
+            return 2
         print(plan["total_line"])
         for line in plan["lines"]:
             print(" -", line)
