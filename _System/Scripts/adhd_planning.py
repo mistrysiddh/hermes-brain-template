@@ -15,7 +15,7 @@ Row -> function map (the self-test checks every row has a callable):
    3 Start-of-day ritual                        start_of_day
    4 End-of-day ritual                          end_of_day
    5 Weekly review                              weekly_review
-   6 The system decides what's next             decide_next, no_permission_ask
+   6 The system decides what's next             decide_next, no_permission_ask, spare_time_options
    7 One next action at transitions             next_action_at_transition
    8 Momentum ordering                          momentum_order
    9 Energy-aware                               plan_day (energy=...), ENERGY_TAGS
@@ -43,6 +43,7 @@ Honest limits:
 import argparse
 import datetime
 import json
+import random
 import re
 import sys
 
@@ -442,6 +443,48 @@ def decide_next(tasks, today, energy="normal", history=None, mood=None):
             "question": "What is the one thing that must move today?"}
 
 
+SPARE_OPTIONS = 3        # my choice: how many options to show; the source gives no number
+SPARE_WILDCARDS = 1      # of those, how many are random picks outside the user's taste
+SPARE_BORED_WILDCARDS = 2
+
+
+def spare_time_options(candidates, taste=(), today=None, recent=(), bored=False, n=SPARE_OPTIONS):
+    """Tom's answer on #98: when there is a lot of spare time and the choice is
+    not project-centric, it is 'to each their own'. The user picks between a few
+    options curated by their own taste, with a bit of randomness mixed in so a
+    bored user gets variety. This is the one place a short menu is right; for
+    project work decide_next still picks one thing and never offers a menu.
+
+    candidates: [{"title", "tags": [...]}]. taste: the user's own words/tags.
+    Curated picks are the best matches to taste. Wildcards are drawn from the rest
+    with a random generator seeded by the date, so a day's options are stable
+    and a new day gives new ones. Items offered recently are left out while
+    there are enough others. `bored` swaps in more wildcards. Returns the options
+    with which kind each is, and never invents a candidate."""
+    taste_set = {w.lower() for w in taste}
+    seen = {r.lower() for r in recent}
+
+    def score(c):
+        words = {t.lower() for t in c.get("tags", [])} | set(re.findall(r"[a-z0-9']{3,}", c.get("title", "").lower()))
+        return len(words & taste_set)
+    fresh = [c for c in candidates if c.get("title", "").lower() not in seen]
+    pool = fresh if len(fresh) >= n else list(candidates)
+    ranked = sorted(pool, key=lambda c: (-score(c), c.get("title", "")))
+    wild_n = min(SPARE_BORED_WILDCARDS if bored else SPARE_WILDCARDS, max(0, n - 1))
+    curated_n = n - wild_n
+    curated = [c for c in ranked if score(c) > 0][:curated_n] if taste_set else []
+    rest = [c for c in ranked if c not in curated]
+    if len(curated) < curated_n:           # not enough taste matches: fill with the next best, labelled honestly
+        extra = rest[:curated_n - len(curated)]
+        rest = rest[len(extra):]
+        curated += extra
+    rng = random.Random(str(today if today is not None else "no-date"))
+    wild = rng.sample(rest, min(wild_n, len(rest)))
+    out = [{"title": c["title"], "kind": "your taste" if taste_set and score(c) > 0 else "next best"} for c in curated]
+    out += [{"title": c["title"], "kind": "something different"} for c in wild]
+    return out[:n]
+
+
 def next_action_at_transition(tasks, just_finished_id=None):
     """After finishing or switching, return exactly one next action."""
     live = [t for t in tasks
@@ -793,6 +836,33 @@ def run_self_test():
     check("empty plan and a chat with no lead still asks one short question",
           decide_next([], T, history=["hello", "nice weather"])["question"] is not None
           and decide_next([], T, history=["hello"])["next"] is None)
+    fun = [{"title": "Sketch something", "tags": ["art", "drawing"]}, {"title": "Watch a film", "tags": ["film"]},
+           {"title": "Play guitar", "tags": ["music"]}, {"title": "Go for a walk", "tags": ["outside"]},
+           {"title": "Read a novel", "tags": ["books"]}, {"title": "Cook something new", "tags": ["food"]}]
+    so = spare_time_options(fun, taste=["art", "music"], today="2026-12-26")
+    check("98 spare time: options follow the user's own taste, plus one different pick, and never more than asked for",
+          len(so) == 3 and [o["kind"] for o in so].count("something different") == 1
+          and {o["title"] for o in so if o["kind"] == "your taste"} == {"Sketch something", "Play guitar"})
+    ranked_opts = spare_time_options([{"title": "Alpha", "tags": ["art"]}, {"title": "Beta", "tags": ["art"]},
+                                      {"title": "Zed", "tags": ["art", "music"]}, {"title": "Mid", "tags": []}, {"title": "Odd", "tags": []}],
+                                     taste=["art", "music"], today="d")
+    check("98 the best taste match comes first, ahead of an alphabetically earlier weaker one",
+          [o["title"] for o in ranked_opts if o["kind"] == "your taste"] == ["Zed", "Alpha"])
+    check("98 the same day gives the same options; another day can give a different wildcard",
+          so == spare_time_options(fun, taste=["art", "music"], today="2026-12-26")
+          and len({tuple(o["title"] for o in spare_time_options(fun, taste=["art", "music"], today="2026-12-%02d" % d)) for d in range(1, 29)}) > 1)
+    check("98 recently offered items are left out, so it does not repeat itself",
+          all(o["title"] not in ("Sketch something", "Play guitar", "Watch a film")
+              for o in spare_time_options(fun, taste=["art"], today="d", recent=["Sketch something", "Play guitar", "Watch a film"])))
+    bo = spare_time_options(fun, taste=["art", "music"], today="2026-12-26", bored=True)
+    check("98 a bored user gets more variety: two wildcards and one taste pick",
+          [o["kind"] for o in bo].count("something different") == 2 and [o["kind"] for o in bo].count("your taste") == 1)
+    check("98 no taste given: nothing is called 'your taste', and nothing is invented",
+          all(o["kind"] != "your taste" for o in spare_time_options(fun, today="x")) and spare_time_options([], taste=["a"]) == []
+          and len(spare_time_options(fun[:2], taste=["art"], today="x")) == 2
+          and {o["title"] for o in spare_time_options(fun, taste=["art"], today="x")} <= {c["title"] for c in fun})
+    check("98 project work still never gets a menu: decide_next returns one item",
+          decide_next([{"id": 1, "title": "A", "state": "NEXT", "due": T}, {"id": 2, "title": "B", "state": "NEXT", "due": T}], T)["next"] in ("A", "B"))
     check("no history behaves exactly as before", decide_next([], T, history=None)["question"] is not None)
     check("inference never produces a permission-ask phrasing",
           all(no_permission_ask(decide_next(tie, T, history=["passport"])["why"]) == [] for _ in (0,)))

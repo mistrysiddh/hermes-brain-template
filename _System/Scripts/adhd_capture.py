@@ -77,8 +77,25 @@ SPARSE_MAX_COMPLETED = 3   # end-the-day: fewer than 3 completions
 SPARSE_MIN_EDITED = 2      # ... and 2 or more non-Daily notes edited
 TWO_MINUTE_LIMIT_MIN = 5   # decision-rules: under ~5 minutes, do it now
 LOWER_BAR_MIN = 20         # ef-skill principle 3: 20 minutes counts
-BIG_TASK_MIN = 60          # my choice: the source only says "a 2-hour task"
-MIN_LEAD_DAYS = 1          # my choice: the source says "real lead time", no number
+# Task size and lead time are Tom's reference numbers (issue #100, 2026-12-26),
+# replacing the guesses I used before. Where his table leaves a gap or an
+# overlap, the choice is marked "my choice".
+TASK_SIZES = (  # (name, low minutes, high minutes), Tom's back-of-the-napkin bands
+    ("automation script or micro-fix", 20, 40),
+    ("single ticket: command, workflow and validation", 45, 60),
+    ("full PR: self-contained diagnosis or refactor", 60, 90),
+    ("deep work: feature, migration, integration", 180, 240),
+)
+BIG_TASK_MIN = 60          # start of the "full PR" band. Tom's bands overlap at 60; the later band wins (my choice)
+MIN_LEAD_DAYS = 1          # "finish hands-on work 1-2 days early for reviews" (Tom's L2 row): the low end
+LEAD_LEVELS = (  # (id, name, upper bound in hours, best move), Tom's L0-L5 table
+    ("L0", "Emergency", 4, "Stop current work; pull reviewers in live."),
+    ("L1", "Rush", 24, "Trim scope upfront; pre-alert reviewers."),
+    ("L2", "Near-Term", 14 * 24, "Finish hands-on work 1-2 days early for reviews."),
+    ("L3", "Planned", 16 * 7 * 24, "Keep the safety cushion at the end, not per step."),
+    ("L4", "Heavy Build", 365 * 24, "Tackle unknowns and outside blockers first."),
+    ("L5", "Open Horizon", None, "Prototype cheaply; keep options reversible."),
+)
 EFFORT_VALUES = ("0:15", "0:30", "1:00", "2:00")
 CONTEXT_TAGS = ("@errand", "@home", "@homelab", "@phone", "@brain")
 OPEN_STATES = ("NEXT", "TODO", "DOING", "WAITING", "ACTIVE")
@@ -478,6 +495,35 @@ def breadcrumb(task_id, left_off, next_step, now):
             "at": str(now), "text": "Left off: %s Next: %s" % (left_off.strip().rstrip(".") + ".", next_step.strip())}
 
 
+def task_size(minutes):
+    """Tom's size bands. A number inside a band gets that band; one in a gap
+    (41-44 or 91-179) or outside the table says so and names its neighbours
+    rather than being forced into a band. 60 is the overlap of two bands; the
+    loop runs from the largest band down, so it is called full PR (my choice)."""
+    if minutes is None or minutes <= 0:
+        return {"band": None, "note": "no estimate"}
+    for name, lo, hi in reversed(TASK_SIZES):
+        if lo <= minutes <= hi:
+            return {"band": name, "note": None}
+    below = [b for b in TASK_SIZES if b[2] < minutes]
+    above = [b for b in TASK_SIZES if b[1] > minutes]
+    where = "between %s and %s" % (below[-1][0].split(":")[0], above[0][0].split(":")[0]) if below and above else (
+        "smaller than every band" if not below else "larger than every band")
+    return {"band": None, "note": where}
+
+
+def lead_level(hours_before_due):
+    """Tom's L0-L5 level for the time left before a due date, with his best
+    move. The table has gaps (24-48 hours, 16 weeks-4 months); each gap goes
+    to the next level up (my choice) so no deadline is left without a level."""
+    h = max(0, hours_before_due)
+    for lid, name, upper, move in LEAD_LEVELS:
+        # "<4 hrs" is exclusive; every other upper bound ("4-24 hrs", "up to 2 wks"...) is inclusive
+        if upper is None or (h < upper if lid == "L0" else h <= upper):
+            return {"level": lid, "name": name, "best_move": move}
+    return {"level": "L5", "name": "Open Horizon", "best_move": LEAD_LEVELS[-1][3]}
+
+
 def lower_the_bar(task):
     """Row 11. For a big task, offer a 20-minute start. 20 minutes counts, and
     carrying on is optional; it never asks for more."""
@@ -554,8 +600,10 @@ def deadline_horizon(items, today, days=DEADLINE_WINDOW_DAYS, min_lead_days=MIN_
                  and _date(n.get("scheduled")) <= dl - datetime.timedelta(days=min_lead_days)
                  for n in it.get("nexts", []))
         if not ok:
+            lv = lead_level((dl - today).days * 24)
             out.append({"id": it.get("id"), "title": it.get("title"), "deadline": dl.isoformat(),
-                        "days_left": (dl - today).days,
+                        "days_left": (dl - today).days, "level": lv["level"], "level_name": lv["name"],
+                        "best_move": lv["best_move"],
                         "text": "Deadline in %d days with no scheduled NEXT that leaves time to finish. "
                                 "Schedule it now, or flag it." % (dl - today).days})
     return out
@@ -890,6 +938,19 @@ def run_self_test():
     lb = lower_the_bar({"id": 1, "title": "Write the report", "estimate_min": 120})
     check("11 a big task gets a 20-minute start that says carrying on is optional",
           "20 minutes" in lb["text"] and "only if it flows" in lb["text"] and "must" not in lb["text"].lower())
+    check("11 Tom's task sizes: each band, the 60-minute overlap, the gaps and the edges",
+          task_size(30)["band"].startswith("automation") and task_size(50)["band"].startswith("single ticket")
+          and task_size(60)["band"].startswith("full PR") and task_size(75)["band"].startswith("full PR")
+          and task_size(200)["band"].startswith("deep work") and task_size(42)["band"] is None and "between" in task_size(42)["note"]
+          and "between" in task_size(120)["note"] and task_size(10)["note"] == "smaller than every band"
+          and task_size(300)["note"] == "larger than every band" and task_size(None)["note"] == "no estimate"
+          and task_size(20)["band"] is not None and task_size(240)["band"] is not None and task_size(45)["band"].startswith("single ticket"))
+    check("11 the big-task bar is the start of Tom's full-PR band",
+          BIG_TASK_MIN == TASK_SIZES[2][1] and lower_the_bar({"title": "x", "estimate_min": 90}) is not None)
+    check("23 Tom's L0-L5 levels by time left, with his best move",
+          [lead_level(h)["level"] for h in (1, 3, 4, 10, 24, 30, 48, 14 * 24, 15 * 24, 16 * 7 * 24, 20 * 7 * 24, 365 * 24, 365 * 24 + 1, 800 * 24)]
+          == ["L0", "L0", "L1", "L1", "L1", "L2", "L2", "L2", "L3", "L3", "L4", "L4", "L5", "L5"]
+          and lead_level(10)["best_move"].startswith("Trim scope") and lead_level(-5)["level"] == "L0")
     check("11 small, missing and boundary estimates",
           lower_the_bar({"title": "x", "estimate_min": 30}) is None and lower_the_bar({"title": "x"}) is None
           and lower_the_bar({"title": "x", "estimate_min": 59}) is None and lower_the_bar({"title": "x", "estimate_min": 60}) is not None)
@@ -921,6 +982,8 @@ def run_self_test():
                            dl("todo", 5, [{"state": "TODO", "scheduled": "2026-12-28"}])], T)
     check("23 deadlines inside 14 days need a scheduled NEXT with lead time",
           sorted(h["id"] for h in hz) == ["edge14", "none", "sameday", "todo"])
+    check("23 a flagged deadline carries its L-level and Tom's best move",
+          [(h["level"], h["best_move"]) for h in hz if h["id"] == "none"] == [("L2", "Finish hands-on work 1-2 days early for reviews.")])
     check("23 outside the window is ignored: 15 days, 20 days and the past",
           not any(h["id"] in ("edge15", "far", "past") for h in hz))
     check("23 the flag names an overdue decision, not a guilt trip",

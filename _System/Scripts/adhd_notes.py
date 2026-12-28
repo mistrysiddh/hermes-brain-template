@@ -19,7 +19,7 @@ Row -> function map (the self-test checks every row has a callable):
    2 Note-quality criteria by note type         assess_note
    3 Guided weekly reflection                   reflection_prompt, find_thread, reflection_summary
    4 Vault templates & skeleton                 render_daily, TEMPLATER_DAILY, missing_skeleton
-   5 Relationship memory                        relationship_block, attach_relationship_context
+   5 Relationship memory                        moved to adhd_people.py (relationship_block, attach_relationship_context)
    6 Flat tags only; no person notes            check_conventions, one_on_one_tags
    7 Project folders instead of hub notes       project_path, finish_project, find_hub_notes
    8 No em-dashes in generated vault text       find_em_dashes, strip_em_dashes
@@ -326,29 +326,8 @@ def missing_skeleton(existing_dirs):
     return [d for d in SKELETON if d not in have]
 
 
-# ---------------------------------------------------------------------------
-# Row 5: relationship memory
-# ---------------------------------------------------------------------------
-def relationship_block(contact):
-    """Inline context for a person-related task: last interaction and what is
-    owed. Missing facts are said to be missing, never guessed."""
-    head = contact["name"] + (" / %s" % contact["company"] if contact.get("company") else "")
-    last = (contact.get("last") or "").strip() or "no interaction logged yet."
-    owed = (contact.get("owed") or "").strip() or "nothing logged."
-    return "%s\nLast: %s\nOwed: %s" % (head, last, owed)
-
-
-def attach_relationship_context(tasks, contacts):
-    out = []
-    for t in tasks:
-        who = t.get("person")
-        if not who:
-            hay = t.get("title", "")
-            who = next((c["name"] for c in contacts
-                        if re.search(r"\b%s\b" % re.escape(c["name"]), hay, re.I)), None)
-        c = next((c for c in contacts if c["name"].lower() == (who or "").lower()), None)
-        out.append(dict(t, context=relationship_block(c)) if c else dict(t))
-    return out
+# Row 5 (relationship memory) moved to adhd_people.py on Tom's guidance (#101):
+# person and relationship context is a social need, kept apart from this functional module.
 
 
 # ---------------------------------------------------------------------------
@@ -463,7 +442,7 @@ def strip_em_dashes(text, preference=True):
 
 
 ROW_MAP = {1: "knowledge_upkeep", 2: "assess_note", 3: "find_thread", 4: "render_daily",
-           5: "relationship_block", 6: "check_conventions", 7: "finish_project", 8: "strip_em_dashes"}
+           5: None, 6: "check_conventions", 7: "finish_project", 8: "strip_em_dashes"}
 
 
 # ---------------------------------------------------------------------------
@@ -479,7 +458,7 @@ def run_self_test():
         return "---\ntitle: %s\ntags: [%s]\n%s---\n%s" % (title, ", ".join(tags), extra, body)
 
     check("row map covers rows 1-8 with callables",
-          sorted(ROW_MAP) == list(range(1, 9)) and all(callable(globals()[v]) for v in ROW_MAP.values()))
+          sorted(ROW_MAP) == list(range(1, 9)) and all(callable(globals()[v]) for v in ROW_MAP.values() if v))
 
     # parsing
     check("tags: inline list, comma list, YAML list and #inline all read",
@@ -589,21 +568,10 @@ def run_self_test():
     check("4 templates are not flagged as dashboards by the #100 check",
           check_dashboard_notes({"Templates/Daily.md": TEMPLATER_DAILY, "Templates/Company.md": TEMPLATER_COMPANY}) == [])
 
-    # 5 relationship memory
-    jane = {"name": "Jane Smith", "company": "Acme", "last": "Call Tuesday. She liked the demo.", "owed": "Send pricing doc."}
-    rb = relationship_block(jane)
-    check("5 the block shows the name, last interaction and what is owed",
-          rb.split("\n") == ["Jane Smith / Acme", "Last: Call Tuesday. She liked the demo.", "Owed: Send pricing doc."])
-    check("5 missing facts are said to be missing, not invented",
-          "no interaction logged yet" in relationship_block({"name": "Sam"}) and "nothing logged" in relationship_block({"name": "Sam"})
-          and relationship_block({"name": "Sam"}).startswith("Sam\n"))
-    tk = attach_relationship_context([{"title": "Email Jane Smith the deck"}, {"title": "Buy milk"},
-                                      {"title": "x", "person": "jane smith"}], [jane])
-    check("5 person-related tasks get the context, others do not",
-          "context" in tk[0] and "context" not in tk[1] and "context" in tk[2] and tk[0]["context"].startswith("Jane Smith"))
-    check("5 a name inside another word does not match",
-          "context" not in attach_relationship_context([{"title": "Samantha lunch"}], [{"name": "Sam"}])[0]
-          and "context" in attach_relationship_context([{"title": "Lunch with Sam today"}], [{"name": "Sam"}])[0])
+    # 5 relationship memory: moved to adhd_people.py, which has its own tests
+    here_ = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else "."
+    check("5 relationship memory lives in adhd_people.py, not here",
+          os.path.isfile(os.path.join(here_, "adhd_people.py")) and "relationship_block" not in globals())
 
     # 6 flat tags
     cv = check_conventions({"a.md": "text #project/zendesk", "People/jason.md": "x", "b.md": note(["person"], "P", "x"),

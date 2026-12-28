@@ -35,11 +35,19 @@ Honest limits:
   - The interview is a question list and a completeness gate. A person or model
     runs the conversation. Autopsy detection is keyword matching on what the
     person wrote: it can miss a pattern, so it reports what it found and why.
-  - Row 14: Tom's draft says the source's mature example ships "medication-window
-    alignment" and "explicit permission to drop non-essentials". I checked the
-    source file: it has neither. What it ships is built here: Focus cut to 1,
-    tasks-heavy day, no project push, minimum viable version, pivot to another
-    task, routine tasks left untracked. Nothing was invented to fill the gap.
+  - Row 14: Tom's draft credits the ef-skill mature example with "medication-
+    window alignment" and "explicit permission to drop non-essentials". That file
+    has neither (checked). Tom asked me to look again, and a search of 16 related
+    repos found where they come from: the peak-window idea is in
+    brkhzn/adhd-operating-system (MIT) and the permission-to-stop framing is in
+    iagomsouza/adhd-paper-reader (MIT). low_energy_fallback stays exactly what
+    ef-skill ships. peak_window_plan and drop_permission are built from those two
+    sources and are separate functions.
+  - peak_window_plan uses only the hours the person states as their own peak
+    window. It never asks about, mentions or adjusts anything medical (doses,
+    timing of treatment, supplements or foods): two other repos in the same list
+    say never to give medication advice, and that is not this tool's job.
+    check_no_medical_advice scans generated text for it.
   - Row 3: the source ties weight to the autopsies only loosely. The mapping used
     here (any too-heavy pattern means light; a maintained system means heavy;
     otherwise standard) is marked in the code as my reading of it.
@@ -288,13 +296,78 @@ def check_generic_names(text, names):
 # ---------------------------------------------------------------------------
 def low_energy_fallback():
     """Row 14. Exactly what the source's mature example does on a low-energy day.
-    No medication timing and no 'permission to drop' text: the source has neither."""
+    This is the ef-skill example only; the peak window and the permission to
+    drop come from other sources and are separate functions below."""
     return {"focus_max": 1, "lean": "tasks (quick wins build momentum)", "push_project_work": False,
             "track_routine_tasks": False,
             "when_stuck": ["Work out what is blocking: unclear next step, overwhelm, or low energy for this task.",
                            "Unclear: shrink the task to one next action.",
                            "Overwhelmed: what is the minimum viable version?",
                            "Real wall: switch to another Focus or Tasks item. Momentum on something beats stalling on the right thing."]}
+
+
+# ---------------------------------------------------------------------------
+# Row 14 (continued): peak window and permission to drop
+# ---------------------------------------------------------------------------
+PERMISSION_LINE = "You have explicit permission to let go of everything that is not essential today. Dropping is a choice, not a failure."
+_HHMM = re.compile(r"^(\d{1,2}):(\d{2})$")
+UNKNOWN_EST_MIN = 60   # my choice: a task with no estimate is not assumed small
+
+
+def _mins(hhmm):
+    m = _HHMM.match(str(hhmm))
+    if not m or int(m.group(1)) > 23 or int(m.group(2)) > 59:
+        raise ValueError("time must be HH:MM, got %r" % (hhmm,))
+    return int(m.group(1)) * 60 + int(m.group(2))
+
+
+def _clock(minutes):
+    return "%02d:%02d" % (minutes // 60 % 24, minutes % 60)
+
+
+def peak_window_plan(tasks, window):
+    """The highest-priority work goes at the start of the person's own peak
+    window, in priority order, and is not split: a task that no longer fits
+    moves outside. Everything else is easiest first. The plan always also gives
+    the same tasks in a plain easiest-first order that needs no window, because
+    the source says to design the system to work on days the window is weaker or
+    absent. tasks: {title, priority (1 = highest, default 3), est_min}."""
+    start, end = _mins(window["start"]), _mins(window["end"])
+    if end <= start:
+        raise ValueError("the window must end after it starts")
+    est = lambda t: t.get("est_min") or UNKNOWN_EST_MIN
+    ranked = sorted(tasks, key=lambda t: (t.get("priority", 3), est(t), t["title"]))
+    t_at, inside, outside = start, [], []
+    for t in ranked:
+        if t.get("priority", 3) <= 2 and t_at + est(t) <= end:
+            inside.append({"title": t["title"], "start": _clock(t_at)})
+            t_at += est(t)
+        else:
+            outside.append(t)
+    outside.sort(key=lambda t: (est(t), t["title"]))
+    return {"window": "%s-%s" % (_clock(start), _clock(end)), "in_window": inside,
+            "outside": [t["title"] for t in outside],
+            "without_window": [t["title"] for t in sorted(tasks, key=lambda t: (est(t), t["title"]))],
+            "note": "Highest-priority work starts the window. This plan also works on a day the window is weaker or absent: use without_window."}
+
+
+def drop_permission(items):
+    """On a bad day: essentials (a hard deadline, or marked essential) stay. All
+    the rest are given explicit permission to be dropped, framed as a choice and
+    never a failure. Dropped items are deleted, not marked complete."""
+    keep = [i["title"] for i in items if i.get("hard") or i.get("essential")]
+    drop = [i["title"] for i in items if not (i.get("hard") or i.get("essential"))]
+    return {"keep": keep, "may_drop": drop, "text": PERMISSION_LINE if drop else None,
+            "dropped_are": "deleted, not marked complete"}
+
+
+_MEDICAL = re.compile(r"\b(dose|dosage|\d+\s?mg|prescri\w+|booster|vitamin|supplement|stimulant|ritalin|adderall|"
+                      r"take (your|the) (meds?|medication|pill)|medication|medicine|pills?)\b", re.I)
+
+
+def check_no_medical_advice(text):
+    """Flags any medical wording in generated text, so none slips in."""
+    return [m.group(0) for m in _MEDICAL.finditer(text)]
 
 
 # ---------------------------------------------------------------------------
@@ -331,6 +404,13 @@ def generate_skill(profile, today="2026-01-01"):
             "- Focus is cut to %d item." % lo["focus_max"], "- Lean toward %s." % lo["lean"],
             "- Do not push project work unless asked.", "- Routine tasks are not tracked on a bad day."]
     out += ["- " + s for s in lo["when_stuck"]]
+    out += ["- " + PERMISSION_LINE]
+    pw = profile.get("peak_window")
+    if pw:
+        _mins(pw["start"]); _mins(pw["end"])
+        out += ["", "## Peak window", "Your own peak hours: %s to %s." % (pw["start"], pw["end"]),
+                "- Put the highest-priority work at the start of it. Easier tasks go outside it.",
+                "- The plan must also work on a day the window is weaker or absent. Never depend on it."]
     out += ["", "## Things that slip"] + (["- " + s for s in profile.get("slips", [])] or ["- (none yet)"])
     if profile["features"]:
         out += ["", "## Extras you asked for"] + ["- %s" % f for f in profile["features"]]
@@ -598,8 +678,32 @@ def run_self_test():
     check("14 the fallback is what the source ships: focus 1, tasks-heavy, no project push, routine untracked, 4 stuck steps",
           fb["focus_max"] == 1 and "tasks" in fb["lean"] and fb["push_project_work"] is False
           and fb["track_routine_tasks"] is False and len(fb["when_stuck"]) == 4)
-    check("14 nothing invented: no medication or permission-to-drop text anywhere in it",
+    check("14 the ef-skill fallback itself is unchanged and has no medical or permission wording (those are separate functions)",
           not re.search(r"medicat|medicine|pill|permission", json.dumps(fb), re.I))
+    tk = [{"title": "Write report", "priority": 1, "est_min": 90}, {"title": "Email Sam", "priority": 3, "est_min": 5},
+          {"title": "Review PR", "priority": 2, "est_min": 60}, {"title": "Big refactor", "priority": 1, "est_min": 240},
+          {"title": "File receipts", "priority": 3, "est_min": 20}]
+    pl = peak_window_plan(tk, {"start": "09:00", "end": "12:00"})
+    check("14 the person's own window: top priorities first from its start, in order, none split, rest outside easiest first",
+          pl["window"] == "09:00-12:00" and pl["in_window"] == [{"title": "Write report", "start": "09:00"}, {"title": "Review PR", "start": "10:30"}]
+          and pl["outside"] == ["Email Sam", "File receipts", "Big refactor"])
+    check("14 it always also gives a plan that needs no window, easiest first",
+          pl["without_window"] == ["Email Sam", "File receipts", "Review PR", "Write report", "Big refactor"] and "weaker or absent" in pl["note"])
+    check("14 a task with no estimate is not assumed small; bad or backwards windows are refused",
+          peak_window_plan([{"title": "X", "priority": 1}], {"start": "09:00", "end": "09:30"})["in_window"] == []
+          and _raises(lambda: peak_window_plan(tk, {"start": "12:00", "end": "09:00"})) and _raises(lambda: peak_window_plan(tk, {"start": "9am", "end": "12:00"}))
+          and _raises(lambda: peak_window_plan(tk, {"start": "25:00", "end": "26:00"})))
+    check("14 the plan text has no medical wording", check_no_medical_advice(json.dumps(pl)) == [])
+    check("14 the scan catches each kind of medical wording on its own",
+          all(check_no_medical_advice(t) for t in ("Take 10 mg", "the dose", "a supplement", "vitamin D", "your medication", "a pill", "adderall", "a booster", "take your meds"))
+          and check_no_medical_advice("Meet at 10 am, then 5 minutes of mg-free work") == [])
+    check("14 the scan catches doses, supplements and treatment wording",
+          len(check_no_medical_advice("Take your meds at 8, 10 mg, a booster, vitamin C and a supplement")) >= 4 and check_no_medical_advice("Start at 09:00") == [])
+    dp = drop_permission([{"title": "Tax filing", "hard": True}, {"title": "Tidy desk"}, {"title": "Reply to old thread"}, {"title": "Gym", "essential": True}])
+    check("14 on a bad day essentials stay and the rest get explicit permission to go, as a choice, deleted not completed",
+          dp["keep"] == ["Tax filing", "Gym"] and dp["may_drop"] == ["Tidy desk", "Reply to old thread"] and "choice, not a failure" in dp["text"]
+          and dp["dropped_are"] == "deleted, not marked complete" and drop_permission([{"title": "a", "hard": True}])["text"] is None
+          and __import__("adhd_progress").find_banned(dp["text"]) == [])
 
     # 8
     sk = generate_skill(EXAMPLE_PROFILE)

@@ -21,7 +21,7 @@ Row -> function map (the self-test checks every row has a callable):
    5 Shame-free visual design                check_visual_design, progress_header
    6 RSD-aware outreach                      check_outreach
    7 Asks before editing                     next_proposal, approved_edits, parse_yes
-   8 Avoids automation and push nudges       nudge_allowed, find_push_automation
+   8 Avoids automation and push nudges       trigger_policy, nudge_allowed, find_push_automation, needs_review
 
 Honest limits:
   - The 11 banned terms come with the source's replacements, but those are
@@ -34,9 +34,13 @@ Honest limits:
     obvious cases. Passing them is not proof that a message is kind or a page is calm.
   - The brag tool finds candidates and formats bullets. A standalone one-line
     summary of the achievement is written by a person or model, not by this code.
+  - Row 8 follows Tom's clarification on #102: the rule is who an automation
+    reaches, not whether it is scheduled. Agent-side heartbeats and cron jobs are
+    allowed; anything that pushes or nudges the user is not. "Near a notify word"
+    (2 lines) is my heuristic for telling the two apart in text.
   - The push-automation scan reads text for scheduler words. It does not read
-    your crontab. Note this row conflicts with scheduled jobs such as an hourly
-    archive; a vault that wants this rule should run the scan on its skills.
+    your crontab. A scheduled job such as the hourly archive is agent-side and
+    fine; the scan only asks you to look at the ones that sit near a notify word.
 """
 
 import argparse
@@ -340,28 +344,69 @@ def approved_edits(proposals, answers):
 # Row 8: avoids automation and push nudges
 # ---------------------------------------------------------------------------
 ON_DEMAND = ("user_invoked", "slash_command", "on_demand")
+# Tom's clarification (issue #102, 2026-12-26): never push the user onto a forced
+# schedule or nudge them, but agent-side heartbeats and cron jobs are fine. So
+# the line is who the automation REACHES, not whether it is scheduled.
+AGENT_SIDE = ("heartbeat", "cron", "agent_cron", "scheduled_job", "timer", "watchdog")
+USER_FACING = ("push", "push_notification", "nudge", "reminder", "forced_schedule", "digest", "scheduled_message")
 PUSH_PATTERNS = (
     ("cron", r"\bcron(?:tab|job)?\b"), ("push notification", r"push[- ]notification"),
     ("launchd", r"\blaunchd\b"), ("systemd timer", r"systemd[^\n]{0,40}\btimer\b|\.timer\b"),
     ("scheduler library", r"\bapscheduler\b|\bnode-cron\b|\bschedule\.every\b|\bsetInterval\b"),
 )
+USER_FACING_KINDS = ("push notification",)
+_REACHES_USER = re.compile(r"\b(notify|notification|ntfy|telegram|discord|slack|send(?:s|ing)? (?:a |an )?(?:message|email|dm)|"
+                           r"remind(?:er|s)?|nudge|alert the user|ping the user)\b", re.I)
+NEARBY_LINES = 2   # my choice: how close a notify word must be to a scheduler to count as "the same job"
 
 
-def nudge_allowed(trigger):
-    """Row 8. Skills run when you call them. Anything scheduled or pushed is off."""
-    return trigger in ON_DEMAND
+def trigger_policy(trigger, notifies_user=False):
+    """Row 8. May this trigger run? On-demand always. A scheduled or agent-side
+    job (heartbeat, cron, timer) is fine as long as it does not reach the user.
+    Anything that pushes, nudges or forces a schedule on the user is not, however
+    it is triggered. An unknown trigger is not guessed: a person says who it reaches."""
+    if trigger in ON_DEMAND:
+        return {"allowed": True, "audience": "user", "why": "the user asked for it"}
+    if notifies_user or trigger in USER_FACING:
+        return {"allowed": False, "audience": "user", "why": "it would reach the user without being asked"}
+    if trigger in AGENT_SIDE:
+        return {"allowed": True, "audience": "agent", "why": "agent-side work that does not reach the user"}
+    return {"allowed": None, "audience": "unknown", "why": "unknown trigger: say who it reaches"}
+
+
+def nudge_allowed(trigger, notifies_user=False):
+    """True only when the trigger is known to be allowed (see trigger_policy)."""
+    return trigger_policy(trigger, notifies_user)["allowed"] is True
 
 
 def find_push_automation(files):
-    """Scan text for scheduler or push words. Reports only; it does not read
-    your crontab."""
+    """Scan text for scheduler or push words and say who each one reaches:
+    'agent' (a scheduler with nothing near it that contacts the user: allowed),
+    'user' (a push notification, or a scheduler within %d lines of a notify word:
+    not allowed), reported with the reason. Reads text only; it does not read
+    your crontab.""" % NEARBY_LINES
     out = []
     for path in sorted(files):
-        for n, line in enumerate(files[path].split("\n"), 1):
+        lines = files[path].split("\n")
+        for n, line in enumerate(lines, 1):
             for name, pat in PUSH_PATTERNS:
-                if re.search(pat, line, re.I):
-                    out.append({"path": path, "line": n, "kind": name, "text": line.strip()[:100]})
+                if not re.search(pat, line, re.I):
+                    continue
+                if name in USER_FACING_KINDS:
+                    aud, why = "user", "pushes to the user"
+                else:
+                    near = "\n".join(lines[max(0, n - 1 - NEARBY_LINES): n + NEARBY_LINES])
+                    if _REACHES_USER.search(near):
+                        aud, why = "user", "scheduler near a notify word: check it does not reach the user"
+                    else:
+                        aud, why = "agent", "scheduler with nothing near it that contacts the user"
+                out.append({"path": path, "line": n, "kind": name, "audience": aud, "why": why, "text": line.strip()[:100]})
     return out
+
+
+def needs_review(hits):
+    """The hits that would reach the user. Agent-side ones are left out."""
+    return [h for h in hits if h["audience"] == "user"]
 
 
 ROW_MAP = {1: "effort_line", 2: "render_checklist", 3: "brag_candidates", 4: "find_banned",
@@ -484,15 +529,34 @@ def run_self_test():
           == [True, True, True, True, False, False, False, False, False])
 
     # 8
-    check("8 only user-invoked triggers are allowed",
-          [nudge_allowed(t) for t in ("user_invoked", "slash_command", "on_demand", "cron", "push", "timer", "scheduled", "", None)]
-          == [True, True, True, False, False, False, False, False, False])
+    check("8 on-demand triggers are allowed; user-facing pushes and nudges are not, however triggered",
+          [nudge_allowed(t) for t in ("user_invoked", "slash_command", "on_demand", "push", "nudge", "reminder", "forced_schedule", "digest")]
+          == [True, True, True, False, False, False, False, False])
+    check("8 agent-side heartbeats and cron jobs are allowed (Tom's clarification), until they reach the user",
+          [nudge_allowed(t) for t in ("heartbeat", "cron", "timer", "watchdog", "scheduled_job")] == [True] * 5
+          and not nudge_allowed("cron", notifies_user=True) and not nudge_allowed("heartbeat", notifies_user=True)
+          and nudge_allowed("on_demand", notifies_user=True))
+    check("8 an unknown trigger is not guessed: it needs a person",
+          trigger_policy("vibes")["allowed"] is None and not nudge_allowed("vibes") and not nudge_allowed("") and not nudge_allowed(None)
+          and trigger_policy("cron")["audience"] == "agent" and trigger_policy("push")["audience"] == "user")
     files = {"a.md": "Run it yourself when you want.", "b.sh": "0 9 * * * crontab -l\nsend a push notification",
-             "c.py": "import apscheduler\nsetInterval(x)", "d.md": "systemd timer unit"}
+             "c.py": "import apscheduler\nsetInterval(x)", "d.md": "systemd timer unit",
+             "e.sh": "cron job\n\n\n\n\nnothing here", "f.sh": "0 8 * * * cron\ntelegram: send a message to the user"}
     pa = find_push_automation(files)
     check("8 scheduler and push words are found with their place; plain text is not",
-          {(p["path"], p["kind"]) for p in pa} == {("b.sh", "cron"), ("b.sh", "push notification"), ("c.py", "scheduler library"),
-                                                  ("d.md", "systemd timer")} and not any(p["path"] == "a.md" for p in pa))
+          {(p["path"], p["kind"]) for p in pa} >= {("b.sh", "cron"), ("b.sh", "push notification"), ("c.py", "scheduler library"),
+                                                  ("d.md", "systemd timer"), ("e.sh", "cron"), ("f.sh", "cron")}
+          and not any(p["path"] == "a.md" for p in pa))
+    aud = {(p["path"], p["kind"]): p["audience"] for p in pa}
+    check("8 a lone scheduler is agent-side; a push, or a scheduler beside a notify word, is user-facing",
+          aud[("c.py", "scheduler library")] == "agent" and aud[("d.md", "systemd timer")] == "agent" and aud[("e.sh", "cron")] == "agent"
+          and aud[("b.sh", "push notification")] == "user" and aud[("b.sh", "cron")] == "user" and aud[("f.sh", "cron")] == "user")
+    check("8 a push is reported as a push; a lone scheduler is not described as one",
+          [p["why"] for p in pa if (p["path"], p["kind"]) == ("b.sh", "push notification")] == ["pushes to the user"]
+          and [p["why"] for p in pa if (p["path"], p["kind"]) == ("c.py", "scheduler library")][0].startswith("scheduler with nothing near"))
+    check("8 needs_review keeps only what would reach the user, each with a reason",
+          {(h["path"], h["kind"]) for h in needs_review(pa)} == {("b.sh", "cron"), ("b.sh", "push notification"), ("f.sh", "cron")}
+          and all(h["why"] for h in needs_review(pa)))
     check("8 'microcron' or 'crown' inside a word is not a hit", find_push_automation({"x": "the crown and microcronic"}) == [])
 
     # house rules

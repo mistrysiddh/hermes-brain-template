@@ -48,6 +48,7 @@ Signs: short or flat replies, changing plans, dropping several tasks.
 - Unclear: shrink the task to one next action.
 - Overwhelmed: what is the minimum viable version?
 - Real wall: switch to another Focus or Tasks item. Momentum on something beats stalling on the right thing.
+- You have explicit permission to let go of everything that is not essential today. Dropping is a choice, not a failure.
 
 ## Things that slip
 - Weekly bin day
