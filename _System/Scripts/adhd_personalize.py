@@ -141,8 +141,8 @@ WEIGHT_LISTS = {"light": ("Focus", "Tasks"),
                 "standard": ("Focus", "Tasks", "Inbox", "Upcoming", "Context"),
                 "heavy": ("Focus", "Tasks", "Inbox", "Upcoming", "Context", "Ideas", "Learn")}
 WEIGHT_SESSIONS = {"light": ("Evening planning", "Morning kickstart"),
-                   "standard": ("Evening planning", "Morning kickstart", "Mid-session stuck point", "End of work"),
-                   "heavy": ("Evening planning", "Morning kickstart", "Mid-session stuck point", "End of work")}
+                   "standard": ("Evening planning", "Morning kickstart", "Mid-session stuck point", "Task transition", "End of work"),
+                   "heavy": ("Evening planning", "Morning kickstart", "Mid-session stuck point", "Task transition", "End of work")}
 
 
 def system_weight(autopsies, maintained_before=False):
