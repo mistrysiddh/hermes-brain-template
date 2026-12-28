@@ -45,9 +45,9 @@ Honest limits:
     sources and are separate functions.
   - peak_window_plan uses only the hours the person states as their own peak
     window. It never asks about, mentions or adjusts anything medical (doses,
-    timing of treatment, supplements or foods): two other repos in the same list
-    say never to give medication advice, and that is not this tool's job.
-    check_no_medical_advice scans generated text for it.
+    timing of treatment, supplements or foods). The brkhzn source does include
+    medication and supplement advice; I left all of it out on purpose, as it is
+    not this tool's job. check_no_medical_advice scans generated text for it.
   - Row 3: the source ties weight to the autopsies only loosely. The mapping used
     here (any too-heavy pattern means light; a maintained system means heavy;
     otherwise standard) is marked in the code as my reading of it.
