@@ -247,7 +247,7 @@ jobs:
           python-version: "3.12"
       - name: Run the borg TRUST scan self-tests
         run: python -m hermes_brain_skills.borg.pipeline.trust_scan --test
-      - name: Run the borg invariants, vocabulary, artifact-model, routing, art-trust, dir-fund, dsc, tacit, ded-var, adv, slm, dec, conc, sem, lat, uep-web, rat and loops self-tests
+      - name: Run the borg invariants, vocabulary, artifact-model, routing, art-trust, dir-fund, dsc, tacit, ded-var, adv, slm, dec, conc, sem, lat, uep-web, rat, loops and operations self-tests
         run: |
           python -m hermes_brain_skills.borg.pipeline.invariants --test
           python -m hermes_brain_skills.borg.pipeline.vocabulary --test
@@ -267,6 +267,7 @@ jobs:
           python -m hermes_brain_skills.borg.pipeline.uep_web --test
           python -m hermes_brain_skills.borg.pipeline.rat --test
           python -m hermes_brain_skills.borg.pipeline.loops --test
+          python -m hermes_brain_skills.borg.pipeline.operations --test
       - name: Build the wheel, install it in a clean venv and smoke-test it
         run: |
           set -euo pipefail
