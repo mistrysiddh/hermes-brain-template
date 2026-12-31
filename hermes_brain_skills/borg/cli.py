@@ -66,6 +66,8 @@ def _cmd_ingest(args: argparse.Namespace) -> int:
         print(f"  Routing: {', '.join(result.suggested_routing) or 'none'}")
         if result.errors:
             print(f"  Errors: {', '.join(result.errors)}")
+        for w in result.warnings:   # warn-only: shown, never changes the exit code
+            print(f"  ⚠ [{w['stage']}] {w['rule']}: {w['message']}")
         return 0 if result.ok else 1
 
     if args.directory:
@@ -79,6 +81,8 @@ def _cmd_ingest(args: argparse.Namespace) -> int:
                 f"  {status} {r.record_id}: {r.record_kind.value} "
                 f"(conf={r.confidence:.2f})"
             )
+            for w in r.warnings:   # warn-only
+                print(f"      ⚠ [{w['stage']}] {w['rule']}: {w['message']}")
         return 0
 
     print("No action specified. Use --artifact, --directory, --list, or --stats.")
@@ -904,6 +908,7 @@ MODULE_COMMANDS = {
     "loops": ("loops", "§18 Loops: all stop-ruled (LP1-LP20)"),
     "operations": ("operations", "§19 Operations: repo layout, dashboard, failure modes, pilot"),
     "execution-audit": ("execution_audit", "§20 Execution checklist + MECE self-audit"),
+    "stage-checks": ("stage_checks", "Warn-only digest checks on stage output (S1: TRUST scan, copies)"),
 }
 # Commands that read or write a vault.
 VAULT_COMMANDS = {"ingest", "directory", "skids", "decompose", "tacit", "dedup", "measure", "search"}

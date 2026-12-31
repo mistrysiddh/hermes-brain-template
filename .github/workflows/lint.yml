@@ -269,6 +269,10 @@ jobs:
           python -m hermes_brain_skills.borg.pipeline.loops --test
           python -m hermes_brain_skills.borg.pipeline.operations --test
           python -m hermes_brain_skills.borg.pipeline.execution_audit --test
+      - name: Run the borg stage checks (warn-only) and S1 ingestor self-tests
+        run: |
+          python -m hermes_brain_skills.borg.pipeline.stage_checks --test
+          python -m hermes_brain_skills.borg.pipeline.s1_ingestor --vault . --test
       - name: Run the borg CLI wiring checks (every digest module reachable, flags forwarded)
         run: python -m hermes_brain_skills.borg.cli selftest
       - name: Build the wheel, install it in a clean venv and smoke-test it
