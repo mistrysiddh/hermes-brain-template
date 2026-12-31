@@ -30,6 +30,9 @@ Row -> function map (the self-test checks every row has a callable):
                                                 can_move_task, can_move_project
   18 Habit-design principles                    HABIT_PRINCIPLES, check_habit
 
+Added from Tom's comment on #100 (not a table row): burnout_check, velocity,
+feeling_trend, sustainable_load, plan_with_check. The thresholds are my choices.
+
 Honest limits:
   - The STATES come from the draft. The allowed TRANSITIONS between them are my
     own design, not taken from any of the four source repos. Review them.
@@ -213,7 +216,7 @@ def _fmt_item(t):
 
 
 def plan_day(tasks, today, energy="normal", overloaded=False,
-             curve=DEFAULT_CURVE, mood=None):
+             curve=DEFAULT_CURVE, mood=None, load_cap=None):
     """Build today's plan.
 
     energy: a 1-5 rating or low/normal/high. Low (1-2) drops Deep Focus items
@@ -223,7 +226,11 @@ def plan_day(tasks, today, energy="normal", overloaded=False,
     mood: optional 1-5 rating. 1-2 caps the list at 5 but never drops Deep
     Focus, because a low mood is not low energy. A bad rating raises
     ValueError instead of being guessed.
+    load_cap: optional whole number >= 1, the most items worth planning today
+    (see sustainable_load). It only ever lowers the limit.
     """
+    if load_cap is not None and (isinstance(load_cap, bool) or not isinstance(load_cap, int) or load_cap < 1):
+        raise ValueError("load_cap must be a whole number of 1 or more, got %r" % (load_cap,))
     energy_rating = parse_rating(energy)
     energy = energy_label(energy)
     mood_rating = None
@@ -249,6 +256,8 @@ def plan_day(tasks, today, energy="normal", overloaded=False,
         limits.append(FOCUS_LIMIT_OVERLOADED)
     if energy == "low" or (mood_rating is not None and mood_rating <= 2):
         limits.append(LIGHT_DAY_LIMIT)
+    if load_cap is not None:
+        limits.append(load_cap)
     limit = min(limits) if limits else None
     if limit is not None and len(ordered) > limit:
         deferred.extend(ordered[limit:])
@@ -271,7 +280,149 @@ def plan_day(tasks, today, energy="normal", overloaded=False,
         "next_action": ordered[0].get("title") if ordered else None,
         "energy_rating": energy_rating,
         "mood_rating": mood_rating,
+        "load_cap": load_cap,
     }
+
+
+# ---------------------------------------------------------------------------
+# Burnout check and task velocity (Tom's comment on #100)
+# ---------------------------------------------------------------------------
+# Tom: a 5-point Likert is useful to assess how one feels, coupled with task
+# velocity: how much is loaded on the list vs how fast things actually get done
+# without the feeling dropping, again and again. The numbers below are MY
+# choices, not from any source. They are named so they can be changed.
+VELOCITY_WINDOW = 14     # days looked back
+MIN_DAYS = 3             # fewer recorded days than this: say "not enough data"
+LOW_FEELING = 2          # a check-in at or below this counts as low
+BURNOUT_STREAK = 3       # this many low check-ins in a row: recover
+SLIP_RATE = 0.5          # finishing under half of what was loaded is a slip
+
+
+def _recent(records, today, window, label):
+    """{date: record} for records inside the window ending today. The last
+    record for a date wins. A record with no usable date is an error."""
+    today = _date(today)
+    if today is None:
+        raise ValueError("today must be a date")
+    lo = today - datetime.timedelta(days=window - 1)
+    out = {}
+    for r in records or []:
+        d = _date(r.get("date")) if isinstance(r, dict) else None
+        if d is None:
+            raise ValueError("%s record needs a date: %r" % (label, r))
+        if lo <= d <= today:
+            out[d] = r
+    return out
+
+
+def _count(value, label):
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError("%s must be a whole number of 0 or more, got %r" % (label, value))
+    return value
+
+
+def velocity(history, today, window=VELOCITY_WINDOW):
+    """How much was loaded vs finished. history: [{"date", "loaded", "done"}], one
+    per day. Returns days, loaded, done, rate (done/loaded) and the daily
+    averages. With fewer than MIN_DAYS recorded days, or nothing ever loaded,
+    the numbers are None: it does not guess."""
+    days = _recent(history, today, window, "history")
+    rows = [(d, _count(r.get("loaded"), "loaded"), _count(r.get("done"), "done")) for d, r in sorted(days.items())]
+    out = {"days": len(rows), "enough_data": len(rows) >= MIN_DAYS, "loaded": None, "done": None,
+           "rate": None, "avg_loaded": None, "avg_done": None}
+    if not out["enough_data"]:
+        return out
+    loaded = sum(r[1] for r in rows)
+    done = sum(r[2] for r in rows)
+    out.update(loaded=loaded, done=done, avg_loaded=round(loaded / len(rows), 2), avg_done=round(done / len(rows), 2),
+               rate=round(done / loaded, 2) if loaded else None)
+    return out
+
+
+def feeling_trend(ratings, today, window=VELOCITY_WINDOW):
+    """The 1-5 check-ins. ratings: [{"date", "rating"}]. Returns how many there
+    are, the mean, the latest, and low_streak: how many of the most recent
+    check-ins in a row were LOW_FEELING or lower. A rating outside 1-5 raises."""
+    days = _recent(ratings, today, window, "rating")
+    vals = []
+    for d, r in sorted(days.items()):
+        n = parse_rating(r.get("rating"))
+        if n is None:
+            raise ValueError("rating must be 1-5, got %r" % (r.get("rating"),))
+        vals.append(n)
+    streak = 0
+    for n in reversed(vals):
+        if n > LOW_FEELING:
+            break
+        streak += 1
+    return {"n": len(vals), "mean": round(sum(vals) / len(vals), 2) if vals else None,
+            "latest": vals[-1] if vals else None, "low_streak": streak}
+
+
+def sustainable_load(history, ratings, today, window=VELOCITY_WINDOW):
+    """The load that was actually finished on days that felt OK (rating 3 or
+    more): the average done on those days, rounded, at least 1. None when fewer
+    than MIN_DAYS such days exist. This is a cap on how many items to plan."""
+    hist = _recent(history, today, window, "history")
+    feel = _recent(ratings, today, window, "rating")
+    done = []
+    for d, r in hist.items():
+        f = feel.get(d)
+        if f is None:
+            continue
+        n = parse_rating(f.get("rating"))
+        if n is None:
+            raise ValueError("rating must be 1-5, got %r" % (f.get("rating"),))
+        if n > LOW_FEELING:
+            done.append(_count(r.get("done"), "done"))
+    if len(done) < MIN_DAYS:
+        return None
+    return max(1, int(sum(done) / len(done) + 0.5))
+
+
+def burnout_check(history, ratings, today, window=VELOCITY_WINDOW):
+    """Couple the 1-5 check-ins with velocity. Status:
+      unknown: not enough data to say anything
+      ok:      no signal
+      watch:   one signal (latest check-in low, or finishing under SLIP_RATE of the load)
+      recover: BURNOUT_STREAK low check-ins in a row, or slipping on load while the mean
+               feeling is 2.5 or under
+    The advice is about the plan, never about effort: plan less, not try harder."""
+    v = velocity(history, today, window)
+    f = feeling_trend(ratings, today, window)
+    reasons = []
+    if f["low_streak"] >= BURNOUT_STREAK:
+        reasons.append("the last %d check-ins were %d or lower" % (f["low_streak"], LOW_FEELING))
+    slipping = v["rate"] is not None and v["rate"] < SLIP_RATE
+    if slipping and f["mean"] is not None and f["mean"] <= 2.5:
+        reasons.append("about %d%% of the load gets finished while the feeling averages %s" % (round(v["rate"] * 100), f["mean"]))
+    if not v["enough_data"] and f["n"] == 0:
+        status = "unknown"
+    elif reasons:
+        status = "recover"
+    elif slipping or (f["latest"] is not None and f["latest"] <= LOW_FEELING):
+        status = "watch"
+    else:
+        status = "ok"
+    cap = sustainable_load(history, ratings, today, window)
+    advice = {"unknown": "Not enough check-ins or history yet. Keep recording; nothing is inferred.",
+              "ok": "No signal. Keep the current load.",
+              "watch": "One signal: plan a little lighter today." + (" Recent good days finished about %d." % cap if cap else ""),
+              "recover": "Plan a light day: few items, no Deep Focus unless due." + (" Recent good days finished about %d." % cap if cap else "")}[status]
+    return {"status": status, "reasons": reasons, "velocity": v, "feeling": f, "sustainable_load": cap, "advice": advice}
+
+
+def plan_with_check(tasks, today, history, ratings, energy="normal", mood=None, overloaded=False, curve=DEFAULT_CURVE):
+    """plan_day, adjusted by the burnout check. recover: low energy and the
+    overloaded cap (3 items). watch: the sustainable load as a cap, if known.
+    ok / unknown: plan_day unchanged. Returns the plan plus the check."""
+    bc = burnout_check(history, ratings, today)
+    cap = bc["sustainable_load"] if bc["status"] in ("watch", "recover") else None
+    if bc["status"] == "recover":
+        energy, overloaded = "low", True
+    plan = plan_day(tasks, today, energy=energy, overloaded=overloaded, curve=curve, mood=mood, load_cap=cap)
+    plan["burnout_check"] = bc
+    return plan
 
 
 # ---------------------------------------------------------------------------
@@ -924,6 +1075,90 @@ def run_self_test():
           check_habit({"anchor": "after coffee", "anchor_kind": "behaviour", "fallback": "after lunch",
                        "outcome": "weight", "trigger": "evening walk"}) == [])
 
+    # #100: burnout check and task velocity
+    TD = "2026-12-24"
+
+    def days(pairs, key):
+        out = []
+        for i, vals in enumerate(pairs):
+            d = (datetime.date(2026, 12, 24) - datetime.timedelta(days=len(pairs) - 1 - i)).isoformat()
+            out.append(dict(date=d, **dict(zip(key, vals))))
+        return out
+
+    def hist(pairs):
+        return days(pairs, ("loaded", "done"))
+
+    def feel(vals):
+        return days([(v,) for v in vals], ("rating",))
+    v_ok = velocity(hist([(6, 5), (6, 6), (5, 4), (6, 5)]), TD)
+    check("100 velocity: finished over loaded, with the daily averages",
+          v_ok["enough_data"] and v_ok["loaded"] == 23 and v_ok["done"] == 20 and v_ok["rate"] == 0.87 and v_ok["avg_done"] == 5.0)
+    v_few = velocity(hist([(6, 5), (6, 6)]), TD)
+    check("100 velocity: under 3 recorded days says not enough data and gives no numbers",
+          not v_few["enough_data"] and v_few["rate"] is None and v_few["avg_done"] is None and v_few["days"] == 2)
+    check("100 velocity: nothing ever loaded gives no rate, not a divide error",
+          velocity(hist([(0, 0), (0, 1), (0, 0)]), TD)["rate"] is None)
+    old = [{"date": "2026-11-01", "loaded": 9, "done": 0}] + hist([(4, 4), (4, 4), (4, 3)])
+    check("100 velocity: records older than the window are ignored", velocity(old, TD)["loaded"] == 12)
+    dup = hist([(4, 4), (4, 4), (4, 4)]) + [{"date": TD, "loaded": 4, "done": 0}]
+    check("100 velocity: two records for one day, the last one wins", velocity(dup, TD)["done"] == 8)
+
+    def raises(fn):
+        try:
+            fn()
+        except ValueError:
+            return True
+        return False
+    check("100 velocity: a negative, a bool, a text count and a missing date all raise, none is guessed",
+          raises(lambda: velocity(hist([(4, -1), (4, 4), (4, 4)]), TD)) and raises(lambda: velocity(hist([(4, True), (4, 4), (4, 4)]), TD))
+          and raises(lambda: velocity(hist([(4, "3"), (4, 4), (4, 4)]), TD)) and raises(lambda: velocity([{"loaded": 1, "done": 1}], TD)))
+    ft = feeling_trend(feel([4, 3, 2, 2, 1]), TD)
+    check("100 feeling: mean, latest and the run of low check-ins at the end",
+          ft["n"] == 5 and ft["mean"] == 2.4 and ft["latest"] == 1 and ft["low_streak"] == 3)
+    check("100 feeling: a good check-in ends the low run", feeling_trend(feel([1, 1, 4, 2]), TD)["low_streak"] == 1)
+    check("100 feeling: no check-ins gives None, not zero", feeling_trend([], TD)["mean"] is None and feeling_trend([], TD)["n"] == 0)
+    check("100 feeling: 0, 6, 3.5 and text raise",
+          all(raises(lambda v=v: feeling_trend(feel([v]), TD)) for v in (0, 6, 3.5, "ok")))
+    good = hist([(6, 5), (6, 6), (6, 2), (6, 5), (6, 3)])
+    check("100 sustainable load: the average finished on days that felt OK (3+), rounded",
+          sustainable_load(good, feel([4, 3, 1, 4, 2]), TD) == 5)
+    check("100 sustainable load: fewer than 3 OK days gives None, and it is never below 1",
+          sustainable_load(good, feel([1, 1, 1, 4, 3]), TD) is None
+          and sustainable_load(hist([(3, 0), (3, 0), (3, 0)]), feel([3, 3, 3]), TD) == 1)
+    steady = (hist([(5, 5)] * 5), feel([4, 4, 3, 4, 4]))
+    check("100 check: steady load and good feeling is ok, no reasons", burnout_check(*steady, TD)["status"] == "ok"
+          and burnout_check(*steady, TD)["reasons"] == [])
+    check("100 check: no history and no check-ins is unknown, and says so",
+          burnout_check([], [], TD)["status"] == "unknown")
+    streak = burnout_check(hist([(5, 5)] * 5), feel([4, 4, 2, 2, 1]), TD)
+    check("100 check: three low check-ins in a row is recover, with the reason",
+          streak["status"] == "recover" and "last 3 check-ins" in streak["reasons"][0])
+    slip = burnout_check(hist([(8, 3)] * 5), feel([2, 3, 2, 3, 2]), TD)
+    check("100 check: finishing under half the load while the feeling averages 2.5 or under is recover",
+          slip["status"] == "recover" and slip["velocity"]["rate"] == 0.38)
+    check("100 check: finishing under half the load with a good feeling is only watch",
+          burnout_check(hist([(8, 3)] * 5), feel([4, 4, 3, 4, 4]), TD)["status"] == "watch")
+    check("100 check: one low check-in today is watch, not recover",
+          burnout_check(hist([(5, 5)] * 5), feel([4, 4, 4, 4, 2]), TD)["status"] == "watch")
+    check("100 check: the advice never asks for more effort",
+          all(not re.search(r"\b(try harder|push|discipline|lazy|should)\b", burnout_check(*a, TD)["advice"], re.I)
+              for a in (steady, ([], []), (hist([(5, 5)] * 5), feel([2, 2, 2, 2, 2])))))
+    tk = [{"id": i, "title": "t%d" % i, "state": "NEXT", "energy": "Quick Win", "estimate_min": 10 + i} for i in range(1, 8)]
+    deep = {"id": 9, "title": "big", "state": "NEXT", "energy": "Deep Focus", "estimate_min": 90}
+    check("100 plan_day: a load cap lowers the list and moves the rest to deferred",
+          plan_day(tk, TD, load_cap=4)["count"] == 4 and len(plan_day(tk, TD, load_cap=4)["deferred"]) == 3
+          and plan_day(tk, TD, load_cap=40)["count"] == 7 and plan_day(tk, TD)["load_cap"] is None)
+    check("100 plan_day: a bad load cap raises", all(raises(lambda v=v: plan_day(tk, TD, load_cap=v)) for v in (0, -1, 2.5, True, "3")))
+    check("100 plan with check: recover plans 3 items and defers Deep Focus that is not due",
+          plan_with_check(tk + [deep], TD, hist([(5, 5)] * 5), feel([4, 4, 2, 2, 1]))["count"] == 3
+          and all(t["energy"] != "Deep Focus" for t in plan_with_check(tk + [deep], TD, hist([(5, 5)] * 5), feel([4, 4, 2, 2, 1]))["focus"]))
+    check("100 plan with check: watch uses the sustainable load as a cap",
+          plan_with_check(tk, TD, hist([(8, 5)] * 5), feel([4, 4, 4, 4, 2]))["count"] == 5)
+    check("100 plan with check: ok or unknown gives exactly the plain plan",
+          plan_with_check(tk, TD, *steady)["focus"] == plan_day(tk, TD)["focus"]
+          and plan_with_check(tk, TD, [], [])["focus"] == plan_day(tk, TD)["focus"])
+    check("100 the same data gives the same answer", burnout_check(*steady, TD) == burnout_check(*steady, TD))
+
     failed = [n for n, ok in results if not ok]
     for n, ok in results:
         print("%s %s" % ("PASS" if ok else "FAIL", n))
@@ -956,6 +1191,10 @@ def parse_args(argv=None):
     b.add_argument("--due")
     c = sub.add_parser("lint-org", help="flag scheduled parent headings in an org file")
     c.add_argument("file")
+    d = sub.add_parser("burnout", help="check 1-5 check-ins against task velocity")
+    d.add_argument("--history", required=True, help="JSON: [{date, loaded, done}]")
+    d.add_argument("--ratings", required=True, help="JSON: [{date, rating}]")
+    d.add_argument("--today", default=datetime.date.today().isoformat())
     return p.parse_args(argv)
 
 
@@ -983,7 +1222,15 @@ def main(argv=None):
         with open(args.file, encoding="utf-8") as fh:
             print(json.dumps(lint_org_parent_scheduled(fh.read())))
         return 0
-    print("Use --test, plan, triage or lint-org.")
+    if args.cmd == "burnout":
+        try:
+            bc = burnout_check(_load(args.history), _load(args.ratings), args.today)
+        except ValueError as e:
+            print("error: %s" % e, file=sys.stderr)
+            return 2
+        print(json.dumps(bc, indent=2))
+        return 0
+    print("Use --test, plan, triage, lint-org or burnout.")
     return 0
 
 
