@@ -269,6 +269,8 @@ jobs:
           python -m hermes_brain_skills.borg.pipeline.loops --test
           python -m hermes_brain_skills.borg.pipeline.operations --test
           python -m hermes_brain_skills.borg.pipeline.execution_audit --test
+      - name: Run the borg CLI wiring checks (every digest module reachable, flags forwarded)
+        run: python -m hermes_brain_skills.borg.cli selftest
       - name: Build the wheel, install it in a clean venv and smoke-test it
         run: |
           set -euo pipefail

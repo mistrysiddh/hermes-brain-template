@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import sys
 import json
+import re
 
 from pathlib import Path
 
@@ -879,193 +880,112 @@ def _cmd_search(args: argparse.Namespace) -> int:
     return 1
 
 
-def _cmd_invariants(args):
+# Digest-section modules (Pass B). Each has its own main(argv); the CLI forwards
+# every flag after the command to it, so `borg vocabulary --lookup CI` reaches
+# vocabulary.main(["--lookup", "CI"]). They need no --vault.
+MODULE_COMMANDS = {
+    "invariants": ("invariants", "§0 Invariants: operating invariants + requirement map"),
+    "vocabulary": ("vocabulary", "§1 Vocabulary: codes, acronyms, terms, lint"),
+    "artifact-model": ("artifact_model", "§2-3 Artifact model: framework basket, records, relations"),
+    "routing": ("routing", "§4 Pipeline stages, roles, routing, gates"),
+    "art-trust": ("art_trust", "§5 ART + TRUST: absorbing artifacts safely"),
+    "dir-fund": ("dir_fund", "§6 DIR + FUND: directory layers and fundamental skids"),
+    "dsc": ("dsc", "§7 DSC: decomposing skills into sub-skills"),
+    "tacit-capture": ("tacit", "§8 TACIT: nuance and judgment capture"),
+    "ded-var": ("ded_var", "§9 DED + VAR: canonicalize without erasing differences"),
+    "adv": ("adv", "§10 ADV: harmful and deceptively Lindy advice"),
+    "slm": ("slm", "§11 SLM: direct transfer vs needed elaboration"),
+    "dec": ("dec", "§12 DEC: side effects, trade-offs, applicability"),
+    "conc": ("conc", "§13 CONC: concurrency and conflicts"),
+    "sem": ("sem", "§14 SEM: semantic search and routing"),
+    "lat": ("lat", "§15 LAT: lateral knowledge protocol"),
+    "uep-web": ("uep_web", "§16 UEP playbook + WEB research triggers"),
+    "rat": ("rat", "§17 RAT: skill and process rationales"),
+    "loops": ("loops", "§18 Loops: all stop-ruled (LP1-LP20)"),
+    "operations": ("operations", "§19 Operations: repo layout, dashboard, failure modes, pilot"),
+    "execution-audit": ("execution_audit", "§20 Execution checklist + MECE self-audit"),
+}
+# Commands that read or write a vault.
+VAULT_COMMANDS = {"ingest", "directory", "skids", "decompose", "tacit", "dedup", "measure", "search"}
+
+
+def _load_module(name):
     import importlib.util
-    cli_dir = Path(__file__).resolve().parent
-    inv_path = cli_dir / "pipeline" / "invariants.py"
-    spec = importlib.util.spec_from_file_location("invariants", inv_path)
-    inv_mod = importlib.util.module_from_spec(spec)
-    sys.modules["invariants"] = inv_mod
-    spec.loader.exec_module(inv_mod)
-    argv = []
-    if args.test:
-        argv.append("--test")
-    return inv_mod.main(argv)
+    path = Path(__file__).resolve().parent / "pipeline" / (name + ".py")
+    spec = importlib.util.spec_from_file_location(name, path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod   # so dataclasses can find __module__
+    spec.loader.exec_module(mod)
+    return mod
 
 
-def _cmd_vocabulary(args):
-    import importlib.util
-    cli_dir = Path(__file__).resolve().parent
-    voc_path = cli_dir / "pipeline" / "vocabulary.py"
-    spec = importlib.util.spec_from_file_location("vocabulary", voc_path)
-    voc_mod = importlib.util.module_from_spec(spec)
-    sys.modules["vocabulary"] = voc_mod
-    spec.loader.exec_module(voc_mod)
-    argv = []
-    if args.test:
-        argv.append("--test")
-    return voc_mod.main(argv)
+def _cmd_module(command, extra):
+    """Run one digest-section module with the flags that followed its command."""
+    return _load_module(MODULE_COMMANDS[command][0]).main(list(extra)) or 0
 
 
-def _cmd_artifact_model(args):
-    import importlib.util
-    cli_dir = Path(__file__).resolve().parent
-    am_path = cli_dir / "pipeline" / "artifact_model.py"
-    spec = importlib.util.spec_from_file_location("artifact_model", am_path)
-    am_mod = importlib.util.module_from_spec(spec)
-    sys.modules["artifact_model"] = am_mod
-    spec.loader.exec_module(am_mod)
-    argv = []
-    if args.test:
-        argv.append("--test")
-    return am_mod.main(argv)
+def _cli_test():
+    """Checks on the wiring itself, not on the modules. Returns the failed names."""
+    import contextlib
+    import io
+    results = []
+
+    def check(name, ok):
+        results.append((name, bool(ok)))
+        print("%s %s" % ("PASS" if ok else "FAIL", name))
+
+    def call(*argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                rc = main(list(argv))
+            except SystemExit as e:
+                rc = e.code
+        return rc, out.getvalue(), err.getvalue()
+
+    pipeline = Path(__file__).resolve().parent / "pipeline"
+    wired = {name for name, _h in MODULE_COMMANDS.values()}
+    # Modules that have another home in the CLI: the S1-S9 agents have their own
+    # commands and trust_scan is `trust --trust-scan`.
+    elsewhere = {"trust_scan", "__init__"}
+    loose = sorted(f.stem for f in pipeline.glob("*.py")
+                   if not re.match(r"s\d+_", f.stem) and f.stem not in wired | elsewhere)
+    check("every digest-section module in pipeline/ has a command (unwired: %s)" % (", ".join(loose) or "none"), not loose)
+    check("every command in the table points at a real module with a main()",
+          all((pipeline / (n + ".py")).exists() and "def main(" in (pipeline / (n + ".py")).read_text(encoding="utf-8")
+              for n, _h in MODULE_COMMANDS.values()))
+    rc, out, _e = call("vocabulary", "--lookup", "CI")
+    check("a flag after the command reaches the module (vocabulary --lookup CI)", rc == 0 and "Confidence Interval" in out)
+    rc, out, _e = call("adv", "--lvt", "2", "2", "1", "0", "0", "1")
+    check("a flag with several values reaches the module (adv --lvt)", rc == 0 and "6/12" in out)
+    rc, _o, _e = call("loops", "--bogus")
+    check("a flag the module does not know is an error, not ignored", rc == 2)
+    rc, _o, _e = call("invariants", "--test")
+    check("no --vault is needed for a module command", rc == 0)
+    rc, _o, _e = call("ingest", "--stats")
+    check("a vault command without --vault is an error", rc == 2)
+    rc, _o, _e = call("--vault", "/tmp", "ingest", "--bogus")
+    check("an unknown flag on a non-module command is an error", rc == 2)
+    return [n for n, ok in results if not ok]
 
 
-def _cmd_routing(args):
-    import importlib.util
-    cli_dir = Path(__file__).resolve().parent
-    rt_path = cli_dir / "pipeline" / "routing.py"
-    spec = importlib.util.spec_from_file_location("routing", rt_path)
-    rt_mod = importlib.util.module_from_spec(spec)
-    sys.modules["routing"] = rt_mod
-    spec.loader.exec_module(rt_mod)
-    argv = []
-    if args.test:
-        argv.append("--test")
-    return rt_mod.main(argv)
-
-
-def _cmd_art_trust(args):
-    import importlib.util
-    cli_dir = Path(__file__).resolve().parent
-    at_path = cli_dir / "pipeline" / "art_trust.py"
-    spec = importlib.util.spec_from_file_location("art_trust", at_path)
-    at_mod = importlib.util.module_from_spec(spec)
-    sys.modules["art_trust"] = at_mod
-    spec.loader.exec_module(at_mod)
-    argv = []
-    if args.test:
-        argv.append("--test")
-    return at_mod.main(argv)
-
-
-def _cmd_dec(args):
-    import importlib.util
-    cli_dir = Path(__file__).resolve().parent
-    dec_path = cli_dir / "pipeline" / "dec.py"
-    spec = importlib.util.spec_from_file_location("dec", dec_path)
-    dec_mod = importlib.util.module_from_spec(spec)
-    sys.modules["dec"] = dec_mod
-    spec.loader.exec_module(dec_mod)
-    argv = []
-    if args.test:
-        argv.append("--test")
-    return dec_mod.main(argv)
-
-
-def _cmd_rat(args):
-    import importlib.util
-    cli_dir = Path(__file__).resolve().parent
-    rat_path = cli_dir / "pipeline" / "rat.py"
-    spec = importlib.util.spec_from_file_location("rat", rat_path)
-    rat_mod = importlib.util.module_from_spec(spec)
-    sys.modules["rat"] = rat_mod
-    spec.loader.exec_module(rat_mod)
-    argv = []
-    if args.test:
-        argv.append("--test")
-    return rat_mod.main(argv)
-
-
-def _cmd_loops(args):
-    import importlib.util
-    cli_dir = Path(__file__).resolve().parent
-    loops_path = cli_dir / "pipeline" / "loops.py"
-    spec = importlib.util.spec_from_file_location("loops", loops_path)
-    loops_mod = importlib.util.module_from_spec(spec)
-    sys.modules["loops"] = loops_mod
-    spec.loader.exec_module(loops_mod)
-    argv = []
-    if args.test:
-        argv.append("--test")
-    return loops_mod.main(argv)
-
-
-def _cmd_operations(args):
-    import importlib.util
-    cli_dir = Path(__file__).resolve().parent
-    ops_path = cli_dir / "pipeline" / "operations.py"
-    spec = importlib.util.spec_from_file_location("operations", ops_path)
-    ops_mod = importlib.util.module_from_spec(spec)
-    sys.modules["operations"] = ops_mod
-    spec.loader.exec_module(ops_mod)
-    argv = []
-    if args.test:
-        argv.append("--test")
-    return ops_mod.main(argv)
-
-
-def _cmd_execution_audit(args):
-    import importlib.util
-    cli_dir = Path(__file__).resolve().parent
-    ea_path = cli_dir / "pipeline" / "execution_audit.py"
-    spec = importlib.util.spec_from_file_location("execution_audit", ea_path)
-    ea_mod = importlib.util.module_from_spec(spec)
-    sys.modules["execution_audit"] = ea_mod
-    spec.loader.exec_module(ea_mod)
-    argv = []
-    if args.test:
-        argv.append("--test")
-    return ea_mod.main(argv)
-
-
-def _cmd_lat(args):
-    import importlib.util
-    cli_dir = Path(__file__).resolve().parent
-    lat_path = cli_dir / "pipeline" / "lat.py"
-    spec = importlib.util.spec_from_file_location("lat", lat_path)
-    lat_mod = importlib.util.module_from_spec(spec)
-    sys.modules["lat"] = lat_mod
-    spec.loader.exec_module(lat_mod)
-    argv = []
-    if args.test:
-        argv.append("--test")
-    return lat_mod.main(argv)
-
-
-def _cmd_uep_web(args):
-    import importlib.util
-    cli_dir = Path(__file__).resolve().parent
-    uep_path = cli_dir / "pipeline" / "uep_web.py"
-    spec = importlib.util.spec_from_file_location("uep_web", uep_path)
-    uep_mod = importlib.util.module_from_spec(spec)
-    sys.modules["uep_web"] = uep_mod
-    spec.loader.exec_module(uep_mod)
-    argv = []
-    if args.test:
-        argv.append("--test")
-    return uep_mod.main(argv)
-
-
-def _cmd_sem(args):
-    import importlib.util
-    cli_dir = Path(__file__).resolve().parent
-    sem_path = cli_dir / "pipeline" / "sem.py"
-    spec = importlib.util.spec_from_file_location("sem", sem_path)
-    sem_mod = importlib.util.module_from_spec(spec)
-    sys.modules["sem"] = sem_mod
-    spec.loader.exec_module(sem_mod)
-    argv = []
-    if args.test:
-        argv.append("--test")
-    return sem_mod.main(argv)
+def _cmd_selftest(extra):
+    """The wiring checks, then every digest-section module's own self-tests."""
+    failed = _cli_test()
+    for command, (name, _help) in MODULE_COMMANDS.items():
+        print("== %s" % command)
+        rc = _load_module(name).main(["--test"])
+        if rc:
+            failed.append(command)
+    print("\n%d module(s), %d failure(s)%s" % (len(MODULE_COMMANDS), len(failed), ": " + "; ".join(failed) if failed else ""))
+    return 1 if failed else 0
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Borg — artifact intake / TRUST / ART adapters, pipeline agents",
     )
-    parser.add_argument("--vault", required=True, help="Path to vault directory")
+    parser.add_argument("--vault", help="Path to vault directory (needed by: %s)" % ", ".join(sorted(VAULT_COMMANDS)))
     parser.add_argument(
         "--dry-run",
         action="store_true",
@@ -1472,68 +1392,29 @@ def build_parser() -> argparse.ArgumentParser:
         "--art-absorb", action="store_true", help="Absorb artifacts via ART adapters"
     )
 
-    # §0 Invariants
-    p_invariants = sub.add_parser("invariants", help="§0 Invariants — operating invariants + requirement map")
-    p_invariants.add_argument("--test", action="store_true", help="Run invariants self-tests")
-
-    # §1 Vocabulary
-    p_vocabulary = sub.add_parser("vocabulary", help="§1 Vocabulary — codes, acronyms, terms, lint")
-    p_vocabulary.add_argument("--test", action="store_true", help="Run vocabulary self-tests")
-
-    # §2-3 Artifact Model
-    p_artifact_model = sub.add_parser("artifact-model", help="§2-3 Artifact model — framework basket, records, relations")
-    p_artifact_model.add_argument("--test", action="store_true", help="Run artifact model self-tests")
-
-    # §4 Routing
-    p_routing = sub.add_parser("routing", help="§4 Pipeline stages, roles, routing, gates")
-    p_routing.add_argument("--test", action="store_true", help="Run routing self-tests")
-
-    # §5 ART + TRUST
-    p_art_trust = sub.add_parser("art-trust", help="§5 ART + TRUST — absorbing artifacts safely")
-    p_art_trust.add_argument("--test", action="store_true", help="Run ART + TRUST self-tests")
-
-    # §12 DEC
-    p_dec = sub.add_parser("dec", help="§12 DEC — side effects, trade-offs, applicability")
-    p_dec.add_argument("--test", action="store_true", help="Run DEC self-tests")
-
-    # §15 LAT
-    p_lat = sub.add_parser("lat", help="§15 LAT — lateral knowledge protocol")
-    p_lat.add_argument("--test", action="store_true", help="Run LAT self-tests")
-
-    # §16 UEP + WEB
-    p_uep_web = sub.add_parser("uep-web", help="§16 UEP playbook + WEB research triggers")
-    p_uep_web.add_argument("--test", action="store_true", help="Run UEP + WEB self-tests")
-
-    # §14 SEM
-    p_sem = sub.add_parser("sem", help="§14 SEM — semantic search and routing")
-    p_sem.add_argument("--test", action="store_true", help="Run SEM self-tests")
-
-    # §17 RAT
-    p_rat = sub.add_parser("rat", help="§17 RAT — skill and process rationales")
-    p_rat.add_argument("--test", action="store_true", help="Run RAT self-tests")
-
-    # §18 Loops
-    p_loops = sub.add_parser("loops", help="§18 Loops — all stop-ruled (LP1-LP20)")
-    p_loops.add_argument("--test", action="store_true", help="Run loops self-tests")
-
-    # §19 Operations
-    p_operations = sub.add_parser("operations", help="§19 Operations — repo layout, dashboard, failure modes, pilot")
-    p_operations.add_argument("--test", action="store_true", help="Run operations self-tests")
-
-    # §20 Execution Audit
-    p_execution_audit = sub.add_parser("execution-audit", help="§20 Execution checklist + MECE self-audit")
-    p_execution_audit.add_argument("--test", action="store_true", help="Run execution audit self-tests")
+    # Digest-section modules: every flag after the command goes to the module.
+    for command, (_name, help_text) in MODULE_COMMANDS.items():
+        sub.add_parser(command, help=help_text, add_help=False)
+    sub.add_parser("selftest", help="run the self-tests of all %d digest-section modules" % len(MODULE_COMMANDS))
 
     return parser
 
 
-def main() -> int:
+def main(argv=None) -> int:
     parser = build_parser()
-    args = parser.parse_args()
+    args, extra = parser.parse_known_args(argv)
 
     if not args.command:
         parser.print_help()
         return 1
+    if args.command in MODULE_COMMANDS:
+        return _cmd_module(args.command, extra)
+    if extra:
+        parser.error("unrecognized arguments: %s" % " ".join(extra))
+    if args.command == "selftest":
+        return _cmd_selftest(extra)
+    if args.command in VAULT_COMMANDS and not args.vault:
+        parser.error("--vault is required for %s" % args.command)
 
     if args.command == "ingest":
         return _cmd_ingest(args)
@@ -1593,45 +1474,6 @@ def main() -> int:
             return 0
         print("Use --art-absorb")
         return 1
-
-    if args.command == "invariants":
-        return _cmd_invariants(args)
-
-    if args.command == "vocabulary":
-        return _cmd_vocabulary(args)
-
-    if args.command == "artifact-model":
-        return _cmd_artifact_model(args)
-
-    if args.command == "routing":
-        return _cmd_routing(args)
-
-    if args.command == "art-trust":
-        return _cmd_art_trust(args)
-
-    if args.command == "dec":
-        return _cmd_dec(args)
-
-    if args.command == "lat":
-        return _cmd_lat(args)
-
-    if args.command == "uep-web":
-        return _cmd_uep_web(args)
-
-    if args.command == "sem":
-        return _cmd_sem(args)
-
-    if args.command == "rat":
-        return _cmd_rat(args)
-
-    if args.command == "loops":
-        return _cmd_loops(args)
-
-    if args.command == "operations":
-        return _cmd_operations(args)
-
-    if args.command == "execution-audit":
-        return _cmd_execution_audit(args)
 
     parser.print_help()
     return 1
