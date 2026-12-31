@@ -15,7 +15,7 @@ Row -> function map (the self-test checks every row has a callable):
    3 Start-of-day ritual                        start_of_day
    4 End-of-day ritual                          end_of_day
    5 Weekly review                              weekly_review
-   6 The system decides what's next             decide_next, no_permission_ask, spare_time_options
+   6 The system decides what's next             decide_next, no_permission_ask, spare_time_options, detect_boredom
    7 One next action at transitions             next_action_at_transition
    8 Momentum ordering                          momentum_order
    9 Energy-aware                               plan_day (energy=...), ENERGY_TAGS
@@ -599,7 +599,60 @@ SPARE_WILDCARDS = 1      # of those, how many are random picks outside the user'
 SPARE_BORED_WILDCARDS = 2
 
 
-def spare_time_options(candidates, taste=(), today=None, recent=(), bored=False, n=SPARE_OPTIONS):
+
+# Tom on #98: "assume it is the case [boredom] when the user isn't responding or
+# interacting enough." The numbers are MY choices; he gave no figures.
+UNANSWERED_MIN = 10      # an offer with no answer for this long counts
+QUIET_WINDOW_MIN = 30    # the look-back window for "interacting enough"
+MIN_INTERACTIONS = 2     # fewer than this many in the window counts as quiet
+ACTIVITY_KINDS = ("offer", "reply", "task_change")
+
+
+def detect_boredom(events, now):
+    """Is the user bored, going by how much they are responding or interacting?
+    events: [{"time": ISO datetime, "kind": "offer" | "reply" | "task_change"}]
+    for the current session. An offer is something the system put in front of
+    the user. A reply is a message from them, a task_change is a task they moved.
+    Bored when the last offer has had no reply or task change for UNANSWERED_MIN
+    minutes, or when the session is older than QUIET_WINDOW_MIN minutes and has
+    fewer than MIN_INTERACTIONS replies or task changes inside that window.
+    With no events nothing is known, so it says not bored and known=False. A bad
+    kind, a bad time, a future event, or mixed time zones raise ValueError."""
+    now_dt = _datetime(now)
+    if now_dt is None:
+        raise ValueError("now must be an ISO datetime, got %r" % (now,))
+    evs = []
+    for e in events or []:
+        t = _datetime(e.get("time")) if isinstance(e, dict) else None
+        if t is None:
+            raise ValueError("event needs an ISO datetime time: %r" % (e,))
+        if e.get("kind") not in ACTIVITY_KINDS:
+            raise ValueError("event kind must be one of %s, got %r" % (", ".join(ACTIVITY_KINDS), e.get("kind")))
+        if (t.tzinfo is None) != (now_dt.tzinfo is None):
+            raise ValueError("events and now must both have a time zone or both have none")
+        if t > now_dt:
+            raise ValueError("event is after now: %r" % (e,))
+        evs.append((t, e["kind"]))
+    evs.sort()
+    out = {"bored": False, "known": bool(evs), "reasons": []}
+    if not evs:
+        return out
+    inter = [t for t, k in evs if k != "offer"]
+    offers = [t for t, k in evs if k == "offer"]
+    if offers:
+        last = offers[-1]
+        waited = (now_dt - last).total_seconds() / 60
+        if waited >= UNANSWERED_MIN and not any(t > last for t in inter):
+            out["reasons"].append("the last offer has had no answer for %d minutes" % waited)
+    if (now_dt - evs[0][0]).total_seconds() / 60 >= QUIET_WINDOW_MIN:
+        recent = [t for t in inter if (now_dt - t).total_seconds() / 60 <= QUIET_WINDOW_MIN]
+        if len(recent) < MIN_INTERACTIONS:
+            out["reasons"].append("%d interaction(s) in the last %d minutes" % (len(recent), QUIET_WINDOW_MIN))
+    out["bored"] = bool(out["reasons"])
+    return out
+
+
+def spare_time_options(candidates, taste=(), today=None, recent=(), bored=None, n=SPARE_OPTIONS, activity=None, now=None):
     """Tom's answer on #98: when there is a lot of spare time and the choice is
     not project-centric, it is 'to each their own'. The user picks between a few
     options curated by their own taste, with a bit of randomness mixed in so a
@@ -610,8 +663,12 @@ def spare_time_options(candidates, taste=(), today=None, recent=(), bored=False,
     Curated picks are the best matches to taste. Wildcards are drawn from the rest
     with a random generator seeded by the date, so a day's options are stable
     and a new day gives new ones. Items offered recently are left out while
-    there are enough others. `bored` swaps in more wildcards. Returns the options
+    there are enough others. `bored` swaps in more wildcards.
+    bored=None means: work it out from `activity` and `now` with detect_boredom when both are
+    given, otherwise not bored. An explicit True or False always wins. Returns the options
     with which kind each is, and never invents a candidate."""
+    if bored is None:
+        bored = bool(activity is not None and now is not None and detect_boredom(activity, now)["bored"])
     taste_set = {w.lower() for w in taste}
     seen = {r.lower() for r in recent}
 
@@ -1008,6 +1065,55 @@ def run_self_test():
     bo = spare_time_options(fun, taste=["art", "music"], today="2026-12-26", bored=True)
     check("98 a bored user gets more variety: two wildcards instead of one",
           len(bo) == 5 and [o["kind"] for o in bo].count("something different") == 2)
+    # #98: boredom from how much the user is responding or interacting
+    NOW = "2026-12-24T15:00:00"
+
+    def raises(fn):
+        try:
+            fn()
+        except ValueError:
+            return True
+        return False
+
+    def ev(*pairs):
+        return [{"time": "2026-12-24T%s:00" % t, "kind": k} for t, k in pairs]
+    check("98 boredom: an offer with no answer for 10 minutes counts",
+          detect_boredom(ev(("14:30", "reply"), ("14:35", "reply"), ("14:40", "offer")), NOW)["bored"]
+          and not detect_boredom(ev(("14:30", "reply"), ("14:35", "reply"), ("14:55", "offer")), NOW)["bored"])
+    check("98 boredom: a reply or a task change after the offer answers it",
+          not detect_boredom(ev(("14:40", "offer"), ("14:45", "reply"), ("14:50", "task_change")), NOW)["bored"]
+          and not detect_boredom(ev(("14:20", "reply"), ("14:30", "offer"), ("14:45", "reply"), ("14:50", "task_change")), NOW)["bored"])
+    check("98 boredom: a session older than 30 minutes with under 2 interactions in the window counts",
+          detect_boredom(ev(("13:00", "reply"), ("13:10", "reply"), ("14:40", "reply")), NOW)["bored"]
+          and not detect_boredom(ev(("13:00", "reply"), ("14:40", "reply"), ("14:50", "task_change")), NOW)["bored"])
+    check("98 boredom: a session that only just started is not judged quiet",
+          not detect_boredom(ev(("14:50", "reply")), NOW)["bored"])
+    check("98 boredom: no events means unknown, and not bored",
+          detect_boredom([], NOW) == {"bored": False, "known": False, "reasons": []} and detect_boredom(None, NOW)["known"] is False)
+    check("98 boredom: the reasons say why, in numbers",
+          any("no answer for 20 minutes" in r for r in detect_boredom(ev(("14:30", "reply"), ("14:35", "reply"), ("14:40", "offer")), NOW)["reasons"])
+          and any("0 interaction" in r for r in detect_boredom(ev(("13:00", "offer")), NOW)["reasons"]))
+    check("98 boredom: events given out of order give the same answer",
+          detect_boredom(list(reversed(ev(("14:30", "reply"), ("14:35", "reply"), ("14:40", "offer")))), NOW)
+          == detect_boredom(ev(("14:30", "reply"), ("14:35", "reply"), ("14:40", "offer")), NOW))
+    two_offers = ev(("14:00", "offer"), ("14:30", "reply"), ("14:50", "offer"))
+    check("98 boredom: it is the latest offer that must be answered, whatever order the events arrive in",
+          detect_boredom(two_offers, NOW)["bored"] and detect_boredom(list(reversed(two_offers)), NOW)["bored"])
+    check("98 boredom: a bad kind, a bad time, a future event, a bad now and mixed time zones all raise",
+          raises(lambda: detect_boredom([{"time": "2026-12-24T14:00:00", "kind": "click"}], NOW))
+          and raises(lambda: detect_boredom([{"time": "soon", "kind": "reply"}], NOW))
+          and raises(lambda: detect_boredom(ev(("15:30", "reply")), NOW)) and raises(lambda: detect_boredom([], "yesterday"))
+          and raises(lambda: detect_boredom([{"time": "2026-12-24T14:00:00+00:00", "kind": "reply"}], NOW)))
+    quiet = ev(("14:30", "reply"), ("14:35", "reply"), ("14:40", "offer"))
+    base = spare_time_options(fun, taste=["art", "music"], today="2026-12-26")
+    bored_opts = spare_time_options(fun, taste=["art", "music"], today="2026-12-26", bored=True)
+    check("98 spare time: bored is worked out from activity when the caller does not say",
+          spare_time_options(fun, taste=["art", "music"], today="2026-12-26", activity=quiet, now=NOW) == bored_opts != base
+          and spare_time_options(fun, taste=["art", "music"], today="2026-12-26", activity=ev(("14:50", "reply")), now=NOW) == base)
+    check("98 spare time: an explicit True or False beats the activity, and activity without now is ignored",
+          spare_time_options(fun, taste=["art", "music"], today="2026-12-26", bored=False, activity=quiet, now=NOW) == base
+          and spare_time_options(fun, taste=["art", "music"], today="2026-12-26", bored=True, activity=ev(("14:50", "reply")), now=NOW) == bored_opts
+          and spare_time_options(fun, taste=["art", "music"], today="2026-12-26", activity=quiet) == base)
     check("98 no taste given: nothing is called 'your taste', and nothing is invented",
           all(o["kind"] != "your taste" for o in spare_time_options(fun, today="x")) and spare_time_options([], taste=["a"]) == []
           and len(spare_time_options(fun[:2], taste=["art"], today="x")) == 2
@@ -1103,12 +1209,6 @@ def run_self_test():
     dup = hist([(4, 4), (4, 4), (4, 4)]) + [{"date": TD, "loaded": 4, "done": 0}]
     check("100 velocity: two records for one day, the last one wins", velocity(dup, TD)["done"] == 8)
 
-    def raises(fn):
-        try:
-            fn()
-        except ValueError:
-            return True
-        return False
     check("100 velocity: a negative, a bool, a text count and a missing date all raise, none is guessed",
           raises(lambda: velocity(hist([(4, -1), (4, 4), (4, 4)]), TD)) and raises(lambda: velocity(hist([(4, True), (4, 4), (4, 4)]), TD))
           and raises(lambda: velocity(hist([(4, "3"), (4, 4), (4, 4)]), TD)) and raises(lambda: velocity([{"loaded": 1, "done": 1}], TD)))
@@ -1191,6 +1291,9 @@ def parse_args(argv=None):
     b.add_argument("--due")
     c = sub.add_parser("lint-org", help="flag scheduled parent headings in an org file")
     c.add_argument("file")
+    e = sub.add_parser("bored", help="is the user bored, from a session's events")
+    e.add_argument("--events", required=True, help="JSON: [{time, kind: offer|reply|task_change}]")
+    e.add_argument("--now", default=datetime.datetime.now().isoformat(timespec="seconds"))
     d = sub.add_parser("burnout", help="check 1-5 check-ins against task velocity")
     d.add_argument("--history", required=True, help="JSON: [{date, loaded, done}]")
     d.add_argument("--ratings", required=True, help="JSON: [{date, rating}]")
@@ -1222,6 +1325,13 @@ def main(argv=None):
         with open(args.file, encoding="utf-8") as fh:
             print(json.dumps(lint_org_parent_scheduled(fh.read())))
         return 0
+    if args.cmd == "bored":
+        try:
+            print(json.dumps(detect_boredom(_load(args.events), args.now), indent=2))
+        except ValueError as e:
+            print("error: %s" % e, file=sys.stderr)
+            return 2
+        return 0
     if args.cmd == "burnout":
         try:
             bc = burnout_check(_load(args.history), _load(args.ratings), args.today)
@@ -1230,7 +1340,7 @@ def main(argv=None):
             return 2
         print(json.dumps(bc, indent=2))
         return 0
-    print("Use --test, plan, triage, lint-org or burnout.")
+    print("Use --test, plan, triage, lint-org, burnout or bored.")
     return 0
 
 
