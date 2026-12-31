@@ -277,7 +277,7 @@ def write_report(vault: Path, kind: str, body: str) -> Path:
 
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description="PM Best Practices: Scott Wlaschin (error handling, types, states)")
-    p.add_argument("--vault", required=True)
+    p.add_argument("--vault", default=None)
     p.add_argument("--dry-run", action="store_true", default=True)
     p.add_argument("--apply", action="store_true", help="Save a report in the vault")
     p.add_argument("--test", action="store_true")
@@ -434,6 +434,11 @@ def main() -> int:
     args = parse_args()
     if args.test:
         return cmd_test()
+
+    if not args.vault:
+        print("Error: --vault required (not needed for --test)")
+        return 1
+
     if not args.command:
         print("No command specified. Use: errors, types, states, adr, stats, or --test.")
         return 1

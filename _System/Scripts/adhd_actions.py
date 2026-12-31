@@ -259,6 +259,43 @@ def voice_fit(draft, profile):
     return {"score": round(1 - len(notes) / applied, 2), "notes": notes}
 
 
+def voice_apply(draft, profile):
+    """Apply a learned voice profile to a draft: greeting, sign-off, exclamation,
+    emoji and contraction style. Returns the adjusted draft and a list of
+    changes made. A model would do this better; this is a rule-based nudge so
+    a human can finish it."""
+    out = draft
+    changes = []
+
+    if profile.get("greeting"):
+        g = _greeting(out)
+        if g and g != profile["greeting"]:
+            out = out.replace(g, profile["greeting"], 1)
+            changes.append("greeting -> %s" % profile["greeting"])
+        elif not g:
+            out = "%s %s" % (profile["greeting"], out)
+            changes.append("added greeting %s" % profile["greeting"])
+
+    if profile.get("signoff"):
+        s = _signoff(out)
+        if s and s != profile["signoff"]:
+            out = out.replace(s, profile["signoff"], 1)
+            changes.append("sign-off -> %s" % profile["signoff"])
+        elif not s:
+            out = out.rstrip() + " " + profile["signoff"]
+            changes.append("added sign-off %s" % profile["signoff"])
+
+    if not profile.get("uses_exclamation") and "!" in out:
+        out = out.replace("!", "")
+        changes.append("removed exclamation marks")
+
+    if not profile.get("emoji") and _EMOJI_RE.search(out):
+        out = _EMOJI_RE.sub("", out)
+        changes.append("removed emoji")
+
+    return {"draft": out.strip(), "changes": changes}
+
+
 # ---------------------------------------------------------------------------
 # Row 5: links
 # ---------------------------------------------------------------------------
@@ -570,7 +607,7 @@ def parse_attachment(att, card_id):
 # Self-test
 # ---------------------------------------------------------------------------
 ROW_MAP = {
-    1: "check_actionable", 2: "validate_card", 3: "voice_fit", 4: "render_card",
+    1: "check_actionable", 2: "validate_card", 3: "voice_apply", 4: "render_card",
     5: "build_link", 6: "recovery_candidates", 7: "find_cross_refs",
     8: "check_layout", 9: "omit_empty", 10: "release_ready", 11: "spread_carried",
     12: "wins_line", 13: "friction_order", 14: "find_antipatterns",
@@ -632,6 +669,15 @@ def run_self_test():
     check("a draft in your style fits", voice_fit("hey lee, thu works. cheers", prof)["score"] == 1.0)
     stiff = voice_fit("Dear Mr. Lee, I am writing to inform you that the meeting has been rescheduled. Sincerely, Jordan.", prof)
     check("a stiff draft is flagged", stiff["score"] < 1.0 and len(stiff["notes"]) >= 2)
+
+    prof3 = voice_profile(msgs)
+    applied = voice_apply("thursday works", prof3)
+    check("voice_apply adds greeting", "hey" in applied["draft"])
+    check("voice_apply adds sign-off", applied["draft"].endswith("cheers"))
+    check("voice_apply lists changes", applied["changes"])
+
+    noexc = voice_apply("hey sam, thursday works!", {"greeting": "hey", "signoff": "cheers", "uses_exclamation": False, "emoji": 0})
+    check("voice_apply removes exclamation", "!" not in noexc["draft"])
 
     # 5 links
     check("email link is a mailto with a quoted subject",

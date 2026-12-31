@@ -312,7 +312,7 @@ def write_report(vault: Path, kind: str, body: str) -> Path:
 
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description="PM Best Practices: Sandi Metz (rules + duplication)")
-    p.add_argument("--vault", required=True, help="Path to vault directory")
+    p.add_argument("--vault", default=None, help="Path to vault directory (not needed for --test)")
     p.add_argument("--dry-run", action="store_true", default=True, help="Print only (default)")
     p.add_argument("--apply", action="store_true", help="Also write a markdown report into the vault")
     p.add_argument("--test", action="store_true", help="Run self-test suite")
@@ -473,6 +473,11 @@ def main() -> int:
     args = parse_args()
     if args.test:
         return cmd_test()
+
+    if not args.vault:
+        print("Error: --vault required (not needed for --test)")
+        return 1
+
     if not args.command:
         print("No command specified. Use: rules, duplication, adr, stats, or --test.")
         return 1

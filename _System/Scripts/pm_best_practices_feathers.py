@@ -281,7 +281,7 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="PM Best Practices: Michael Feathers — Legacy Code (Working Effectively with Legacy Code)"
     )
-    parser.add_argument("--vault", required=True, help="Path to vault directory")
+    parser.add_argument("--vault", default=None, help="Path to vault directory (not needed for --test)")
     parser.add_argument(
         "--dry-run",
         action="store_true",
@@ -457,6 +457,10 @@ def main() -> int:
 
     if args.test:
         return cmd_test()
+
+    if not args.vault:
+        print("Error: --vault required (not needed for --test)")
+        return 1
 
     if not args.command:
         print(
