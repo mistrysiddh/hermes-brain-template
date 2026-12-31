@@ -23,6 +23,7 @@ Row -> function map (the self-test checks every row has a callable):
    6 Flat tags only; no person notes            check_conventions, one_on_one_tags
    7 Project folders instead of hub notes       project_path, finish_project, find_hub_notes
    8 No em-dashes in generated vault text       find_em_dashes, strip_em_dashes
+   + Metadata on notes in general (Tom, #101)   check_metadata (added after the table, not a row)
 
 Honest limits:
   - assess_note checks structure (criteria 1-4) and flags candidates for 6-7.
@@ -405,6 +406,41 @@ def find_hub_notes(notes, project_names):
 # ---------------------------------------------------------------------------
 # Row 8: no em-dashes
 # ---------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+# Metadata on notes in general (Tom on #101, 2026-12-30)
+# ---------------------------------------------------------------------------
+METADATA_SKIP = ("04-Archives", "Archive", "Templates", ".obsidian")
+
+
+def check_metadata(notes, skip_prefixes=METADATA_SKIP):
+    """Tom: "it's good to have metadata on notes in general". Reports notes with no
+    frontmatter, no `tags`, or a missing or unreadable `created` date. The two
+    fields are the ones the source's own daily template writes (`created`, `tags`);
+    treating them as the minimum is my choice. Templates and archives are skipped,
+    and a note with a Templater block is a template. Reports; never edits."""
+    out = []
+    for path in sorted(notes):
+        norm = path.replace("\\", "/")
+        if any(norm == p or norm.startswith(p + "/") for p in skip_prefixes):
+            continue
+        fm, body = _split_note(notes[path])
+        if body.lstrip().startswith("<%") or fm.lstrip().startswith("<%"):
+            continue
+        if not fm.strip():
+            out.append({"path": path, "problem": "no frontmatter (needs created and tags)"})
+            continue
+        if not note_tags(notes[path]):
+            out.append({"path": path, "problem": "no tags"})
+        m = re.search(r"^created:[ \t]*(.*)$", fm, re.M)
+        if not m or not m.group(1).strip():
+            out.append({"path": path, "problem": "no created date"})
+        elif "{{" in m.group(1) or "<%" in m.group(1):
+            continue   # a placeholder: this is a template, not a note
+        elif _date(m.group(1).strip().strip("'\"")) is None:
+            out.append({"path": path, "problem": "created is not a date: %s" % m.group(1).strip()})
+    return out
+
+
 EM = "\u2014"
 EM_DASH_PREFERENCE = {"name": "no_em_dash", "editable": True, "default": True,
                       "note": "A stated preference. Change it to suit you."}
@@ -614,6 +650,22 @@ def run_self_test():
           strip_em_dashes(dashed, preference=False) == (dashed, 0) and EM_DASH_PREFERENCE["editable"])
     check("8 clean text is returned as it was", strip_em_dashes("no dashes - here") == ("no dashes - here", 0))
 
+    # metadata on notes in general (#101, Tom 2026-12-30)
+    good = "---\ncreated: 2026-12-24 09:30\ntags: daily\n---\nbody\n"
+    mn = {"Notes/a.md": good, "Notes/b.md": "just text", "Notes/c.md": "---\ncreated: 2026-12-24\n---\nx\n",
+          "Notes/d.md": "---\ntags: x\n---\nx\n", "Notes/e.md": "---\ncreated: soon\ntags: x\n---\nx\n",
+          "Templates/t.md": "no frontmatter", "04-Archives/o.md": "old", "Notes/tpl.md": "<%* tR += 'x' %>\n"}
+    got = {(m["path"], m["problem"].split(":")[0]) for m in check_metadata(mn)}
+    check("metadata: a note with created and tags is fine, and templates, archives and Templater files are skipped",
+          not any(p in ("Notes/a.md", "Templates/t.md", "04-Archives/o.md", "Notes/tpl.md") for p, _ in got))
+    check("metadata: no frontmatter, no tags, no created and a bad created are each reported for the right note",
+          got == {("Notes/b.md", "no frontmatter (needs created and tags)"), ("Notes/c.md", "no tags"), ("Notes/d.md", "no created date"),
+                  ("Notes/e.md", "created is not a date")})
+    check("metadata: a placeholder date ({{date}} or a Templater tag) marks a template and is not reported",
+          check_metadata({"x.md": "---\ncreated: {{date}}\ntags: x\n---\n", "y.md": "---\ncreated: <% tp.date.now() %>\ntags: x\n---\n"}) == [])
+    check("metadata: tags as a YAML list count, and the input is not modified",
+          check_metadata({"x.md": "---\ncreated: 2026-01-02\ntags:\n  - a\n---\n"}) == [] and mn["Notes/b.md"] == "just text")
+
     failed = [n for n, ok in results if not ok]
     for n, ok in results:
         print(("PASS " if ok else "FAIL ") + n)
@@ -655,6 +707,8 @@ def parse_args(argv=None):
     b.add_argument("--seed", type=int, default=None)
     c = sub.add_parser("conventions", help="flat tags, person notes, hub notes in a vault")
     c.add_argument("--vault", required=True)
+    m = sub.add_parser("metadata", help="notes with no frontmatter, tags or created date")
+    m.add_argument("--vault", required=True)
     d = sub.add_parser("emdash", help="count em-dashes in a file (reports only)")
     d.add_argument("--file", required=True)
     sub.add_parser("daily", help="print the daily template")
@@ -679,6 +733,12 @@ def main(argv=None):
             print("%s: %s" % (f["path"], f["problem"]))
         print("%d problem(s)." % len(found))
         return 0
+    if args.cmd == "metadata":
+        found = check_metadata(_vault_notes(args.vault))
+        for f in found[:50]:
+            print("%s: %s" % (f["path"], f["problem"]))
+        print("%d problem(s)%s." % (len(found), " (first 50 shown)" if len(found) > 50 else ""))
+        return 0
     if args.cmd == "emdash":
         hits = find_em_dashes(open(args.file, encoding="utf-8").read())
         print("%d em-dash(es)%s" % (len(hits), (" at " + ", ".join("%d:%d" % h for h in hits[:10])) if hits else "."))
@@ -686,7 +746,7 @@ def main(argv=None):
     if args.cmd == "daily":
         print(TEMPLATER_DAILY)
         return 0
-    print("Use --test, assess, upkeep, conventions, emdash or daily.")
+    print("Use --test, assess, upkeep, conventions, metadata, emdash or daily.")
     return 0
 
 
