@@ -443,7 +443,7 @@ def decide_next(tasks, today, energy="normal", history=None, mood=None):
             "question": "What is the one thing that must move today?"}
 
 
-SPARE_OPTIONS = 3        # my choice: how many options to show; the source gives no number
+SPARE_OPTIONS = 5        # Tom on #98: 5-8 is ideal, "5 seems better"
 SPARE_WILDCARDS = 1      # of those, how many are random picks outside the user's taste
 SPARE_BORED_WILDCARDS = 2
 
@@ -840,23 +840,23 @@ def run_self_test():
            {"title": "Play guitar", "tags": ["music"]}, {"title": "Go for a walk", "tags": ["outside"]},
            {"title": "Read a novel", "tags": ["books"]}, {"title": "Cook something new", "tags": ["food"]}]
     so = spare_time_options(fun, taste=["art", "music"], today="2026-12-26")
-    check("98 spare time: options follow the user's own taste, plus one different pick, and never more than asked for",
-          len(so) == 3 and [o["kind"] for o in so].count("something different") == 1
+    check("98 spare time: five options (Tom: 5 seems better) follow the user's own taste, plus one different pick, and never more than asked for",
+          len(so) == 5 and [o["kind"] for o in so].count("something different") == 1
           and {o["title"] for o in so if o["kind"] == "your taste"} == {"Sketch something", "Play guitar"})
     ranked_opts = spare_time_options([{"title": "Alpha", "tags": ["art"]}, {"title": "Beta", "tags": ["art"]},
                                       {"title": "Zed", "tags": ["art", "music"]}, {"title": "Mid", "tags": []}, {"title": "Odd", "tags": []}],
                                      taste=["art", "music"], today="d")
     check("98 the best taste match comes first, ahead of an alphabetically earlier weaker one",
-          [o["title"] for o in ranked_opts if o["kind"] == "your taste"] == ["Zed", "Alpha"])
+          [o["title"] for o in ranked_opts if o["kind"] == "your taste"] == ["Zed", "Alpha", "Beta"])
     check("98 the same day gives the same options; another day can give a different wildcard",
           so == spare_time_options(fun, taste=["art", "music"], today="2026-12-26")
           and len({tuple(o["title"] for o in spare_time_options(fun, taste=["art", "music"], today="2026-12-%02d" % d)) for d in range(1, 29)}) > 1)
     check("98 recently offered items are left out, so it does not repeat itself",
           all(o["title"] not in ("Sketch something", "Play guitar", "Watch a film")
-              for o in spare_time_options(fun, taste=["art"], today="d", recent=["Sketch something", "Play guitar", "Watch a film"])))
+              for o in spare_time_options(fun, taste=["art"], today="d", n=3, recent=["Sketch something", "Play guitar", "Watch a film"])))
     bo = spare_time_options(fun, taste=["art", "music"], today="2026-12-26", bored=True)
-    check("98 a bored user gets more variety: two wildcards and one taste pick",
-          [o["kind"] for o in bo].count("something different") == 2 and [o["kind"] for o in bo].count("your taste") == 1)
+    check("98 a bored user gets more variety: two wildcards instead of one",
+          len(bo) == 5 and [o["kind"] for o in bo].count("something different") == 2)
     check("98 no taste given: nothing is called 'your taste', and nothing is invented",
           all(o["kind"] != "your taste" for o in spare_time_options(fun, today="x")) and spare_time_options([], taste=["a"]) == []
           and len(spare_time_options(fun[:2], taste=["art"], today="x")) == 2
