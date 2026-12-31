@@ -18,7 +18,7 @@ One personal win, decided for tomorrow at the work signoff, when energy is good.
 
 Confirm, do not deliberate. Check the priorities that are set for you, confirm the Highlight chosen yesterday, arrange the pre-scheduled tasks into the gaps, and check the day fits. No fresh decisions.
 
-## Midday check (about 12:00)
+## Midday check (about 11:45)
 
 Two or three minutes, one question: did anything change? Adjust if yes. Back to work if no.
 

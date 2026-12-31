@@ -19,6 +19,8 @@ Row -> function map (the self-test checks every row has a callable):
   6 Source annotations per design choice   validate_sources, trace_choices, render_sources_md, ADHD_SOURCES
   7 Routing decision hierarchy             route_by_hierarchy, triage_guardrail
   8 System vocabulary and rituals files    render_system_vocab, render_rituals, check_rituals, ritual_allows
+  9 Org-mode project conventions           validate_project_entry, check_step_style
+ 10 Daily ritual timetable                 RITUALS, ritual_allows, render_rituals
 
 Source for the rows: Tom's ADHD design draft (#37), Table 3, "Files & conventions".
 All 8 rows credit one repository: RobotDisco/adhd-skills (CC BY-SA 4.0). The code
@@ -715,7 +717,7 @@ def render_system_vocab(profile=None):
 RITUALS = (   # key, name, default time, what it allows, what it forbids, text
     ("start_of_day", "Start of day", "08:00", ("confirm", "arrange"), ("decide_new", "plan_tomorrow"),
      "Confirm, do not deliberate. Check the priorities that are set for you, confirm the Highlight chosen yesterday, arrange the pre-scheduled tasks into the gaps, and check the day fits. No fresh decisions."),
-    ("midday_check", "Midday check", "12:00", ("adjust",), ("replan_day",),
+    ("midday_check", "Midday check", "11:45", ("adjust",), ("replan_day",),
      "Two or three minutes, one question: did anything change? Adjust if yes. Back to work if no."),
     ("work_signoff", "Work signoff", "17:00", ("sweep", "migrate_or_drop", "preview_tomorrow", "set_highlight", "schedule_tomorrow", "context_break"), (),
      "Part one, the sweep: capture what is loose, mark what got done, move or drop what did not, look at tomorrow's calendar, set tomorrow's Highlight and schedule tomorrow's personal tasks. Part two, a context break that makes re-entering work cost something. This is the one moment for next-day decisions: energy and context are good."),
@@ -793,8 +795,91 @@ def write_generated(root):
     return done
 
 
+
+# ---------------------------------------------------------------------------
+# Row 9: org-mode project conventions (Tier 2 inline, Tier 3 linked)
+# ---------------------------------------------------------------------------
+_COOKIE_RE = re.compile(r"\[\d*/\d*\]|\[\d*%\]")
+_STEP_RE = re.compile(r"^(\*+)\s+(TODO|NEXT|DOING|WAITING|DONE|CANCELLED)\b")
+_LINK_RE = re.compile(r"\[\[(?:id|file|roam):[^\]]+\]")
+
+
+def validate_project_entry(text, tier=2):
+    """Problems with one org project, from RobotDisco's org-conventions as the
+    table summarises them. Tier 2 is an inline project: a `TODO` heading tagged
+    :project: with a Goal and a Ramification line, an unscheduled parent heading,
+    a progress cookie (slash or percent), `:ORDERED: t` when the steps are
+    strictly sequential, and only the current step marked NEXT. Tier 3 keeps the
+    knowledge in org-roam: here the project entry is a heading with a link and
+    exactly one NEXT, and no notes of its own. Reports; never edits."""
+    lines = text.split("\n")
+    problems = []
+    head = lines[0] if lines else ""
+    body = lines[1:]
+    steps = [(m.group(2), l) for l in body for m in [_STEP_RE.match(l)] if m]
+    nexts = [st for st, _l in steps if st == "NEXT"]
+    prose = [l.strip() for l in body if l.strip() and not _STEP_RE.match(l)
+             and not re.match(r"^\s*(:[A-Za-z_]+:|SCHEDULED|DEADLINE|CLOSED)", l) and not l.strip().startswith("- State")]
+    if tier == 3:
+        mh = _STEP_RE.match(head)
+        nexts = ([mh.group(2)] if mh else []) + nexts
+        nexts = [n for n in nexts if n == "NEXT"]
+        if not _LINK_RE.search(text):
+            problems.append("a Tier 3 project links to its org-roam note ([[id:...]] or [[file:...]])")
+        if len(nexts) != 1:
+            problems.append("a Tier 3 project holds exactly one linked NEXT (found %d)" % len(nexts))
+        extra = [l for l in prose if not _LINK_RE.search(l)]
+        if extra:
+            problems.append("a Tier 3 project keeps its knowledge in org-roam, not here: %d line(s) of notes in the entry" % len(extra))
+        return problems
+    if not re.match(r"^\*+\s+TODO\b", head) or ":project:" not in head:
+        problems.append("a Tier 2 project is a `TODO` heading tagged :project:")
+    if not any(re.match(r"^\s*(-\s*)?Goal:", l, re.I) for l in body):
+        problems.append("a project needs a Goal line")
+    if not any(re.match(r"^\s*(-\s*)?Ramification:", l, re.I) for l in body):
+        problems.append("a project needs a Ramification line (what changes if it is done)")
+    if re.search(r"SCHEDULED:", head) or any(re.match(r"^\s*SCHEDULED:", l) for l in _own_lines(body)):
+        problems.append("the parent heading has no SCHEDULED date: schedule the NEXT step instead")
+    if not _COOKIE_RE.search(head):
+        problems.append("a project heading carries a progress cookie ([/] or [%])")
+    if len(nexts) > 1:
+        problems.append("only the current step is NEXT (found %d)" % len(nexts))
+    ordered = re.search(r"^\s*:ORDERED:\s*t\b", text, re.M) is not None
+    if ordered and len(nexts) == 0 and any(st != "DONE" for st, _l in steps):
+        problems.append("an :ORDERED: project has one NEXT: the first step not yet done")
+    if len(steps) > 1 and not ordered and len(nexts) == 1 and all(st in ("NEXT", "TODO") for st, _l in steps):
+        problems.append("steps in strict order need `:ORDERED: t` so only the first one shows as available")
+    return problems
+
+
+def _own_lines(body):
+    """The parent's own lines: everything before the first child heading."""
+    out = []
+    for l in body:
+        if _STEP_RE.match(l):
+            break
+        out.append(l)
+    return out
+
+
+def check_step_style(text):
+    """Checkboxes are for steps inside one task; independently schedulable
+    actions are TODO headings. A checkbox that carries a date, or a TODO
+    heading that is only a plain sequential step with no date and no effort,
+    is flagged as the wrong style."""
+    problems = []
+    lines = text.split("\n")
+    for i, l in enumerate(lines):
+        if re.match(r"^\s*[-+]\s+\[[ Xx-]\]", l):
+            nxt = lines[i + 1] if i + 1 < len(lines) else ""
+            if re.search(r"(SCHEDULED|DEADLINE):", l) or re.match(r"^\s*(SCHEDULED|DEADLINE):", nxt):
+                problems.append("a dated action is a TODO heading, not a checkbox: %s" % l.strip()[:60])
+    return problems
+
+
 ROW_MAP = {1: "suggest_context_tags", 2: "effort_for", 3: "render_org", 4: "review_items", 5: "check_project_instructions",
-           6: "validate_sources", 7: "route_by_hierarchy", 8: "render_system_vocab"}
+           6: "validate_sources", 7: "route_by_hierarchy", 8: "render_system_vocab",
+           9: "validate_project_entry", 10: "render_rituals"}
 
 
 # ---------------------------------------------------------------------------
@@ -815,7 +900,7 @@ def run_self_test(root=None):
         results.append((name, bool(cond)))
     root = root or os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
     T = datetime.date(2026, 12, 28)   # a Monday
-    check("every row maps to a callable", all(callable(globals()[v]) for v in ROW_MAP.values()) and sorted(ROW_MAP) == list(range(1, 9)))
+    check("every row maps to a callable", all(callable(globals()[v]) for v in ROW_MAP.values()) and sorted(ROW_MAP) == list(range(1, 11)))
 
     # ---- row 1
     sc = lambda t: [s["tag"] for s in suggest_context_tags(t)]
@@ -1065,6 +1150,33 @@ def run_self_test(root=None):
     check("the generated files carry the licence note where they follow the source", all(SOURCE_NOTE in fn() for rel, fn in GENERATED if "Checklist" in rel or "Vocabulary" in rel or "Rituals" in rel or "EXAMPLES" in rel))
     mine = open(os.path.abspath(__file__), encoding="utf-8").read() if "__file__" in globals() else ""
     check("no literal em-dash in this module or its generated files", "\u2014" not in mine and all("\u2014" not in fn() for _r, fn in GENERATED))
+
+
+    # rows 9 and 10: project conventions, ritual timetable
+    T2 = ("* TODO Ship the planner :project: [1/3]\n  :PROPERTIES:\n  :ORDERED: t\n  :END:\n  Goal: planner released\n  Ramification: others can use it\n"
+          "** DONE Write tests\n** NEXT Fix the bug\n   SCHEDULED: <2026-12-28 Mon>\n** TODO Write the docs\n")
+    check("9 a well-formed Tier 2 project has no problems", validate_project_entry(T2) == [])
+    check("9 a missing Goal is flagged", any("Goal" in x for x in validate_project_entry(T2.replace("  Goal: planner released\n", ""))))
+    check("9 a missing Ramification is flagged", any("Ramification" in x for x in validate_project_entry(T2.replace("  Ramification: others can use it\n", ""))))
+    check("9 a scheduled parent heading is flagged", any("parent heading" in x for x in validate_project_entry(T2.replace(":END:\n", ":END:\n  SCHEDULED: <2026-12-28 Mon>\n", 1))))
+    check("9 a missing progress cookie is flagged", any("cookie" in x for x in validate_project_entry(T2.replace(" [1/3]", ""))))
+    check("9 a percent cookie is accepted", validate_project_entry(T2.replace("[1/3]", "[33%]")) == [])
+    check("9 two NEXT steps are flagged", any("only the current step" in x for x in validate_project_entry(T2.replace("** TODO Write the docs", "** NEXT Write the docs"))))
+    check("9 an ordered project with every step TODO needs one NEXT", any("one NEXT" in x for x in validate_project_entry(T2.replace("** NEXT Fix", "** TODO Fix"))))
+    strict = ("* TODO Plan trip :project: [0/2]\n  Goal: g\n  Ramification: r\n** NEXT Book flights\n** TODO Book hotel\n")
+    check("9 sequential steps without :ORDERED: are flagged, and with it they are not",
+          any("ORDERED" in x for x in validate_project_entry(strict)) and validate_project_entry(strict.replace("  Goal: g", "  :ORDERED: t\n  Goal: g")) == [])
+    check("9 a heading that is not a TODO :project: is flagged", any(":project:" in x for x in validate_project_entry(T2.replace(" :project:", ""))))
+    T3 = "* NEXT Plan the garden [[id:abc-123][Garden project]]\n"
+    check("9 a Tier 3 project with a link and one NEXT is fine", validate_project_entry(T3, tier=3) == [])
+    check("9 a Tier 3 project without a link is flagged", any("links" in x for x in validate_project_entry("* NEXT Plan the garden\n", tier=3)))
+    check("9 a Tier 3 project that holds notes is flagged", any("org-roam" in x for x in validate_project_entry(T3 + "  Soil needs lime, tested in March.\n", tier=3)))
+    check("9 a Tier 3 project with two NEXT steps is flagged", any("exactly one" in x for x in validate_project_entry(T3 + "** NEXT Buy seeds\n", tier=3)))
+    check("9 a dated checkbox is flagged, an undated one is not",
+          len(check_step_style("- [ ] call Sam SCHEDULED: <2026-12-28 Mon>")) == 1 and check_step_style("- [ ] open the file\n- [X] save it") == []
+          and len(check_step_style("- [ ] call Sam\n  DEADLINE: <2026-12-28 Mon>")) == 1)
+    check("10 the ritual timetable has the four rituals at the source's times",
+          [(k, t) for k, _n, t, _a, _f, _x in RITUALS] == [("start_of_day", "08:00"), ("midday_check", "11:45"), ("work_signoff", "17:00"), ("evening_sweep", "21:00")])
 
     failed = [n for n, ok in results if not ok]
     for n, ok in results:
