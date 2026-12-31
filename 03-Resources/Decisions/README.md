@@ -4,6 +4,7 @@ status: active
 tags:
   - decisions
   - resources
+created: 2026-10-07
 ---
 
 # 🧭 Decision Log

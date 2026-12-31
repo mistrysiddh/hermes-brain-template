@@ -3,6 +3,7 @@ title: Axioms
 type: stub
 status: auto-remediated
 created: 2026-11-03
+tags: [stub]
 ---
 
 # Axioms

@@ -3,6 +3,7 @@ title: Hermes Agent Capabilities
 created: 2026-11-03
 type: stub
 status: auto-remediated
+tags: [stub]
 ---
 
 --|

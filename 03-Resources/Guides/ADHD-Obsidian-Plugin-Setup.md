@@ -1,6 +1,7 @@
 ---
 type: skill-note
 tags: [adhd, obsidian, setup, plugins]
+created: 2026-12-26
 ---
 
 # ADHD capture setup: plugin by plugin

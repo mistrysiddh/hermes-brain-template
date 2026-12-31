@@ -2,6 +2,8 @@
 title: Wiki — LLM-Maintained Knowledge Base
 type: directory
 status: active
+created: 2026-11-23
+tags: [directory]
 ---
 
 # Wiki — LLM-Maintained Knowledge Base

@@ -65,7 +65,8 @@ import adhd_capture as cap      # noqa: E402
 import adhd_planning as pl      # noqa: E402
 
 WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
-GUIDE_FRONTMATTER = "---\ntype: guide\nstatus: active\ntags: [adhd, generated]\n---\n\n"   # same shape as the other guides
+GUIDE_CREATED = "2026-12-28"   # first commit of the earliest generated guide; fixed, so output stays reproducible
+GUIDE_FRONTMATTER = "---\ntype: guide\nstatus: active\ntags: [adhd, generated]\ncreated: " + GUIDE_CREATED + "\n---\n\n"   # same shape as the other guides
 SOURCE_NOTE = ("Adapted from RobotDisco/adhd-skills (CC BY-SA 4.0, https://github.com/RobotDisco/adhd-skills). "
                "This file is also available under CC BY-SA 4.0.")
 

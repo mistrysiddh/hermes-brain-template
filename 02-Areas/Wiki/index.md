@@ -2,6 +2,8 @@
 title: Wiki Index — Content Catalog
 type: index
 status: active
+created: 2026-11-23
+tags: [index]
 ---
 
 # Wiki Index — Content Catalog

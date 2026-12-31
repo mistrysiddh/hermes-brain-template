@@ -3,6 +3,7 @@ title: My Feature
 type: stub
 status: auto-remediated
 created: 2026-11-03
+tags: [stub]
 ---
 
 # My Feature

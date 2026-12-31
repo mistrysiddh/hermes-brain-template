@@ -5,6 +5,7 @@ date: YYYY-MM-DD
 derived_from: []
 supersedes: ""
 tags: [decision]
+created: 2026-10-07
 ---
 
 # [Short, specific title — the choice, not the topic]

@@ -4,6 +4,7 @@ status: active
 tags:
   - axioms
   - resources
+created: 2026-10-07
 ---
 
 # 🏛️ Axioms

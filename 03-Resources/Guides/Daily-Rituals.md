@@ -2,6 +2,7 @@
 type: guide
 status: active
 tags: [adhd, generated]
+created: 2026-12-28
 ---
 
 # Daily rituals

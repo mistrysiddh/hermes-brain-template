@@ -409,7 +409,9 @@ def find_hub_notes(notes, project_names):
 # ---------------------------------------------------------------------------
 # Metadata on notes in general (Tom on #101, 2026-12-30)
 # ---------------------------------------------------------------------------
-METADATA_SKIP = ("04-Archives", "Archive", "Templates", ".obsidian")
+METADATA_SKIP = ("04-Archives", "Archive", "Templates", ".obsidian",
+                 # not notes: generated output, repo docs, example skills, scripts, templates, canvases
+                 "graphify-out", "docs", "website", "examples", "_System/Scripts", "_System/Templates", "_System/Canvases")
 
 
 def check_metadata(notes, skip_prefixes=METADATA_SKIP):
@@ -427,6 +429,8 @@ def check_metadata(notes, skip_prefixes=METADATA_SKIP):
         if body.lstrip().startswith("<%") or fm.lstrip().startswith("<%"):
             continue
         if not fm.strip():
+            if "/" not in norm:
+                continue   # README.md, SECURITY.md and the like: repo files, not notes
             out.append({"path": path, "problem": "no frontmatter (needs created and tags)"})
             continue
         if not note_tags(notes[path]):
@@ -439,6 +443,59 @@ def check_metadata(notes, skip_prefixes=METADATA_SKIP):
         elif _date(m.group(1).strip().strip("'\"")) is None:
             out.append({"path": path, "problem": "created is not a date: %s" % m.group(1).strip()})
     return out
+
+
+_FM_BLOCK = re.compile(r"\A(---[ \t]*\r?\n)(.*?)(\r?\n---[ \t]*(?:\r?\n|\Z))", re.S)
+
+
+def fix_metadata(text, created=None):
+    """The text with the missing `created` and `tags` added to its frontmatter, or
+    the same text when nothing is missing or it cannot be done safely.
+    created: a YYYY-MM-DD string (the caller gets it from git, so it is a real date), or
+    None when no real date is known: then a missing created is left missing and only
+    the tags are added.
+    tags are taken from the note's own `type:` value, so nothing is invented; with
+    no usable `type` the tags are left alone. Only the first frontmatter block is
+    touched, existing lines are never changed except an EMPTY `tags:` key, which is
+    filled in, and the file's line endings are kept. Idempotent."""
+    if created is not None and (not isinstance(created, str) or _date(created) is None):
+        raise ValueError("created must be a YYYY-MM-DD date or None, got %r" % (created,))
+    m = _FM_BLOCK.match(text or "")
+    if not m:
+        return text
+    head, block, tail = m.group(1), m.group(2), m.group(3)
+    eol = "\r\n" if "\r\n" in head or "\r\n" in tail else "\n"
+    lines = block.split("\r\n" if eol == "\r\n" else "\n")
+    cm = re.search(r"^created:[ \t]*(.*)$", block, re.M)
+    add = []
+    if created is not None and (not cm or not cm.group(1).strip()):
+        if cm:
+            lines = [("created: %s" % created) if re.match(r"^created:[ \t]*$", l) else l for l in lines]
+        else:
+            add.append("created: %s" % created)
+    if not note_tags(text):
+        tm = re.search(r"^type:[ \t]*([^#\r\n]*)", block, re.M)
+        word = re.sub(r"[^a-z0-9_-]+", "-", (tm.group(1).strip().split() or [""])[0].lower()).strip("-") if tm else ""
+        if word:
+            if any(re.match(r"^tags:[ \t]*$", l) for l in lines) and not re.search(r"^tags:[ \t]*\r?\n[ \t]*-", block, re.M):
+                lines = [("tags: [%s]" % word) if re.match(r"^tags:[ \t]*$", l) else l for l in lines]
+            else:
+                add.append("tags: [%s]" % word)
+    if not add and lines == block.split("\r\n" if eol == "\r\n" else "\n"):
+        return text
+    return head + eol.join(lines + add) + tail + text[m.end():]
+
+
+def _git_created(vault, path):
+    """The date the file was first committed (YYYY-MM-DD), or None if git has none."""
+    import subprocess
+    try:
+        r = subprocess.run(["git", "log", "--follow", "--diff-filter=A", "--format=%as", "--", path],
+                           capture_output=True, text=True, cwd=vault, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    days = r.stdout.split()
+    return days[-1] if days and _date(days[-1]) else None
 
 
 EM = "\u2014"
@@ -666,6 +723,40 @@ def run_self_test():
     check("metadata: tags as a YAML list count, and the input is not modified",
           check_metadata({"x.md": "---\ncreated: 2026-01-02\ntags:\n  - a\n---\n"}) == [] and mn["Notes/b.md"] == "just text")
 
+    # fixing metadata (#101): adds what is missing, from real sources
+    base = "---\ntype: stub\nstatus: x\n---\n\n# T\n"
+    fx = fix_metadata(base, "2026-09-21")
+    check("fix: adds created and tags from the note's own type, and the body is untouched",
+          fx == "---\ntype: stub\nstatus: x\ncreated: 2026-09-21\ntags: [stub]\n---\n\n# T\n" and check_metadata({"a/b.md": fx}) == [])
+    check("fix: a note with created and tags is returned as it was, and a second run changes nothing",
+          fix_metadata(good, "2026-01-01") == good and fix_metadata(fx, "2026-02-02") == fx)
+    check("fix: an existing created date is never replaced",
+          "created: 2026-12-24 09:30" in fix_metadata("---\ncreated: 2026-12-24 09:30\ntype: guide\n---\n", "2020-01-01"))
+    check("fix: an empty tags key is filled in, not duplicated",
+          fix_metadata("---\ncreated: 2026-01-02\ntype: moc\ntags:\n---\nx\n", "2026-09-21").count("tags:") == 1
+          and "tags: [moc]" in fix_metadata("---\ncreated: 2026-01-02\ntype: moc\ntags:\n---\nx\n", "2026-09-21"))
+    check("fix: an empty created key is filled in, not duplicated",
+          fix_metadata("---\ncreated:\ntags: [a]\n---\n", "2026-09-21") == "---\ncreated: 2026-09-21\ntags: [a]\n---\n")
+    crlf = "---\r\ntype: guide\r\n---\r\nbody\r\n"
+    check("fix: Windows line endings are kept on every line",
+          fix_metadata(crlf, "2026-09-21") == "---\r\ntype: guide\r\ncreated: 2026-09-21\r\ntags: [guide]\r\n---\r\nbody\r\n")
+    check("fix: no type means tags are left alone, not guessed",
+          "tags" not in fix_metadata("---\nstatus: x\n---\n", "2026-09-21") and "created: 2026-09-21" in fix_metadata("---\nstatus: x\n---\n", "2026-09-21"))
+    check("fix: a type with a comment or odd characters gives a clean tag",
+          "tags: [adr]" in fix_metadata("---\ntype: ADR # proposed\ncreated: 2026-01-02\n---\n", "2026-09-21"))
+    check("fix: no frontmatter, an unclosed block and a later --- are not touched",
+          fix_metadata("just text", "2026-09-21") == "just text" and fix_metadata("---\ntype: x\nno close\n", "2026-09-21") == "---\ntype: x\nno close\n"
+          and fix_metadata("intro\n---\ntype: x\n---\n", "2026-09-21") == "intro\n---\ntype: x\n---\n")
+    check("fix: only the first block changes, a second --- block in the body is left alone",
+          fix_metadata("---\ntype: a\n---\nbody\n---\ntype: b\n---\n", "2026-09-21").endswith("body\n---\ntype: b\n---\n"))
+    check("fix: a bad created date raises",
+          _raises(lambda: fix_metadata(base, "soon")) and _raises(lambda: fix_metadata(base, 20260921)))
+    nodate = fix_metadata("---\ntype: stub\n---\n")
+    check("fix: with no date known created is left missing and only the tags are added, never a made-up date",
+          nodate == "---\ntype: stub\ntags: [stub]\n---\n" and fix_metadata("---\ncreated: 2026-01-02\ntype: stub\n---\n") == "---\ncreated: 2026-01-02\ntype: stub\ntags: [stub]\n---\n")
+    check("metadata: root files without frontmatter and non-note folders are not reported",
+          check_metadata({"README.md": "hi", "graphify-out/x.md": "hi", "website/a.md": "---\nx: 1\n---\n", "Notes/x.md": "hi"}) == [{"path": "Notes/x.md", "problem": "no frontmatter (needs created and tags)"}])
+
     failed = [n for n, ok in results if not ok]
     for n, ok in results:
         print(("PASS " if ok else "FAIL ") + n)
@@ -709,6 +800,8 @@ def parse_args(argv=None):
     c.add_argument("--vault", required=True)
     m = sub.add_parser("metadata", help="notes with no frontmatter, tags or created date")
     m.add_argument("--vault", required=True)
+    m.add_argument("--fix", action="store_true", help="add the missing created and tags (dry run unless --apply)")
+    m.add_argument("--apply", action="store_true", help="with --fix: write the changes")
     d = sub.add_parser("emdash", help="count em-dashes in a file (reports only)")
     d.add_argument("--file", required=True)
     sub.add_parser("daily", help="print the daily template")
@@ -734,7 +827,28 @@ def main(argv=None):
         print("%d problem(s)." % len(found))
         return 0
     if args.cmd == "metadata":
-        found = check_metadata(_vault_notes(args.vault))
+        notes = _vault_notes(args.vault)
+        found = check_metadata(notes)
+        if args.fix:
+            changed, left = 0, []
+            for path in sorted({f["path"] for f in found}):
+                full = os.path.join(args.vault, path)
+                with open(full, encoding="utf-8", newline="") as fh:
+                    old = fh.read()
+                needs_date = any(f["path"] == path and f["problem"].startswith(("no created", "no frontmatter")) for f in found)
+                day = _git_created(args.vault, path) if needs_date else None
+                new = fix_metadata(old, day)
+                if new == old:
+                    left.append(path + (": git has no date for it" if needs_date and day is None else ": nothing safe to add"))
+                    continue
+                changed += 1
+                if args.apply:
+                    with open(full, "w", encoding="utf-8", newline="") as fh:
+                        fh.write(new)
+            print("%s %d note(s)." % ("Fixed" if args.apply else "Would fix", changed))
+            for l in left:
+                print("left alone: " + l)
+            return 0
         for f in found[:50]:
             print("%s: %s" % (f["path"], f["problem"]))
         print("%d problem(s)%s." % (len(found), " (first 50 shown)" if len(found) > 50 else ""))

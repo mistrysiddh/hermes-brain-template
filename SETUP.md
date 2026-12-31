@@ -1,6 +1,8 @@
 ---
 type: guide
 status: template
+created: 2026-09-07
+tags: [guide]
 ---
 
 # Setup — Hermes Brain (Obsidian memory layer for Hermes Agent)

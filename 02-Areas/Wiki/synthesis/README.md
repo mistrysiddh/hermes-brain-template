@@ -2,6 +2,8 @@
 title: Synthesis Index
 type: directory
 status: active
+created: 2026-11-23
+tags: [directory]
 ---
 
 # Synthesis Index

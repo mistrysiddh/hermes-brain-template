@@ -3,6 +3,7 @@ title: Hermes Brain Agent Skill Packages
 type: guide
 status: active
 tags: [skills, packages, installation]
+created: 2026-11-05
 ---
 
 # Hermes Brain Agent Skill Packages

@@ -2,6 +2,7 @@
 type: moc
 status: active
 tags: [moc, hub]
+created: 2026-09-07
 ---
 
 # MOC — Hermes Brain Vault

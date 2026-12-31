@@ -2,6 +2,7 @@
 type: stub
 status: placeholder
 created: 2026-10-29
+tags: [stub]
 ---
 
 # Paperless NGX

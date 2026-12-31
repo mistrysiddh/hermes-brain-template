@@ -8,6 +8,7 @@ tags:
 cssclasses:
   - dashboard-beta
   - dashboard-wide
+created: 2026-09-21
 ---
 
 # 📑 Multi-Agent Architecture Decision Records (ADR)

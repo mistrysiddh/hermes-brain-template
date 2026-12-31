@@ -3,6 +3,7 @@ title: multi-agent-groupchat-collaboration
 type: stub
 status: auto-remediated
 created: 2026-11-01
+tags: [stub]
 ---
 
 # multi-agent-groupchat-collaboration

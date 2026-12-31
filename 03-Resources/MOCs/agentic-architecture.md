@@ -3,6 +3,7 @@ title: agentic-architecture
 type: stub
 status: auto-remediated
 created: 2026-11-01
+tags: [stub]
 ---
 
 # agentic-architecture

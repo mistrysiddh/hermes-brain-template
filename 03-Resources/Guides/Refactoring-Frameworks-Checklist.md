@@ -3,6 +3,7 @@ title: Refactoring Frameworks Feature Checklist
 type: guide
 status: active
 tags: [refactoring, checklist, features, discussion-40]
+created: 2026-11-18
 ---
 
 # Feature Checklist: Refactoring Frameworks Applied to Thinking

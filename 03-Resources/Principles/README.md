@@ -4,6 +4,7 @@ status: active
 tags:
   - principles
   - resources
+created: 2026-10-07
 ---
 
 # 📐 Principles

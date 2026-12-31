@@ -3,6 +3,7 @@ title: Release Notes
 created: 2026-11-03
 type: stub
 status: auto-remediated
+tags: [stub]
 ---
 
 ## What's Changed

@@ -1,6 +1,7 @@
 ---
 type: skill-note
 tags: [kanban, projects, workflow]
+created: 2026-09-14
 ---
 
 # Kanban Board Usage — Hermes Brain

@@ -3,6 +3,7 @@ title: hermes-plugin-discovery
 type: stub
 status: auto-remediated
 created: 2026-11-01
+tags: [stub]
 ---
 
 # hermes-plugin-discovery

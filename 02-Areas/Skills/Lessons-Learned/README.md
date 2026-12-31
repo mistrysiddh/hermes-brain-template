@@ -2,6 +2,7 @@
 type: index
 status: active
 tags: [lessons-learned, index, self-correction]
+created: 2026-09-21
 ---
 
 # ⚠️ Agent Lessons Learned & Self-Correction Catalog
