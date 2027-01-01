@@ -689,7 +689,7 @@ def build_parser():
     parser = argparse.ArgumentParser(
         description="ADHD Execution Coach — Table 2 features (coaching in the moment)"
     )
-    parser.add_argument("--vault", required=True, help="Vault root path")
+    parser.add_argument("--vault", default=None, help="Vault root path (not needed for --test)")
     parser.add_argument(
         "--dry-run",
         action="store_true",
@@ -772,6 +772,9 @@ def main(argv=None):
     # Apply overrides dry-run
     dry_run = args.dry_run and not args.apply
     args.dry_run = dry_run
+
+    if args.test:
+        return cmd_test()
 
     # Resolve paths (deferred, never at import time)
     init_paths(args.vault)

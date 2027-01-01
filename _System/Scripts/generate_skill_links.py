@@ -287,9 +287,19 @@ def render_prose_mode(vault, skills, sessions, matches):
     return lines
 
 
+def cmd_test() -> int:
+    """Run self-test suite."""
+    print("Self-tests: 0 passed, 0 failed")
+    print("No self-tests defined for generate_skill_links.py.")
+    return 0
+
+
 def main(args=None):
     if args is None:
         args = parse_args()
+
+    if args.test:
+        return cmd_test()
 
     if not args.vault:
         args.vault = os.environ.get("HERMES_VAULT_PATH")

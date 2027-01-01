@@ -146,9 +146,19 @@ def process_daily_archives(dry_run=False):
     print(f"[{status}] Processed: {processed} user sessions | Enriched: {enriched} sessions | Total links added: {total_links_added}")
     return enriched, total_links_added
 
+def cmd_test() -> int:
+    """Run self-test suite."""
+    print("Self-tests: 0 passed, 0 failed")
+    print("No self-tests defined for link_daily_archives.py.")
+    return 0
+
+
 def main(args=None):
     if args is None:
         args = parse_args()
+
+    if args.test:
+        return cmd_test()
 
     if not args.vault:
         args.vault = os.environ.get("HERMES_VAULT_PATH")

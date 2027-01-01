@@ -354,7 +354,7 @@ def write_report(vault: Path, kind: str, body: str) -> Path:
 
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description="PM Best Practices: Bache & Falco (approval / golden-master testing)")
-    p.add_argument("--vault", required=True, help="Path to vault directory")
+    p.add_argument("--vault", default=None, help="Path to vault directory (not needed for --test)")
     p.add_argument("--dry-run", action="store_true", default=True, help="Print only; run/write nothing (default)")
     p.add_argument("--apply", action="store_true", help="Run commands and write/approve snapshots")
     p.add_argument("--test", action="store_true", help="Run self-test suite")

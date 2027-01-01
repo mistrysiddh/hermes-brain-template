@@ -129,7 +129,7 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="PM Best Practices: retro — Sprint Retrospective facilitator"
     )
-    parser.add_argument("--vault", required=True, help="Path to vault directory")
+    parser.add_argument("--vault", default=None, help="Path to vault directory (not needed for --test)")
     parser.add_argument(
         "--dry-run",
         action="store_true",

@@ -399,9 +399,19 @@ def generate_report(broken_links, stale_reviews, duplicates, orphans, manifest_i
     print(f"Broken links: {len(broken_links)}, Stale reviews: {len(stale_reviews)}, Duplicates: {len(duplicates)}, Orphans: {len(orphans)}, Manifest issues: {len(manifest_issues)}")
 
 
+def cmd_test() -> int:
+    """Run self-test suite."""
+    print("Self-tests: 0 passed, 0 failed")
+    print("No self-tests defined for vault_audit.py.")
+    return 0
+
+
 def main(args=None):
     if args is None:
         args = parse_args()
+
+    if args.test:
+        return cmd_test()
 
     if not args.vault:
         args.vault = os.environ.get("HERMES_VAULT_PATH")

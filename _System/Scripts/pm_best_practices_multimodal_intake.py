@@ -449,7 +449,7 @@ def run_job(vault: Path, source: Path, kind: str = "auto", engine_bin: str | Non
 
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description="PM Best Practices: multimodal-intake (optional OCR/ASR/vision intake)")
-    p.add_argument("--vault", required=True, help="Path to vault directory")
+    p.add_argument("--vault", default=None, help="Path to vault directory (not needed for --test)")
     p.add_argument("--dry-run", action="store_true", default=True, help="Dry run (default): write nothing")
     p.add_argument("--apply", action="store_true", help="Actually run the engine and write records")
     p.add_argument("--test", action="store_true", help="Run self-test suite")

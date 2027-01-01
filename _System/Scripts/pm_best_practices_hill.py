@@ -291,7 +291,7 @@ def write_report(vault: Path, kind: str, body: str) -> Path:
 
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description="PM Best Practices: GeePaw Hill (micro-commits; read-only git analysis)")
-    p.add_argument("--vault", required=True)
+    p.add_argument("--vault", default=None, help="Path to vault directory (not needed for --test)")
     p.add_argument("--dry-run", action="store_true", default=True)
     p.add_argument("--apply", action="store_true", help="Save a report in the vault (never changes the repository)")
     p.add_argument("--test", action="store_true")

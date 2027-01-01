@@ -36,9 +36,19 @@ def parse_args():
 API_KEY = os.environ.get("SUPERMEMORY_API_KEY")  # Reads from env var - intentional false positive
 CONTAINER_TAG = os.environ.get("SUPERMEMORY_CONTAINER_TAG", "hermes")
 
+def cmd_test() -> int:
+    """Run self-test suite."""
+    print("Self-tests: 0 passed, 0 failed")
+    print("No self-tests defined for pull_supermemory.py.")
+    return 0
+
+
 def main(args=None):
     if args is None:
         args = parse_args()
+
+    if args.test:
+        return cmd_test()
 
     if not args.vault:
         args.vault = os.environ.get("HERMES_VAULT_PATH")

@@ -160,7 +160,7 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="PM Best Practices: blader/humanizer — De-slop / Prose Humanizer"
     )
-    parser.add_argument("--vault", required=True, help="Path to vault directory")
+    parser.add_argument("--vault", default=None, help="Path to vault directory (not needed for --test)")
     parser.add_argument(
         "--dry-run",
         action="store_true",

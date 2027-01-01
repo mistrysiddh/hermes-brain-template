@@ -125,7 +125,7 @@ def parse_args() -> argparse.Namespace:
         description="PM Best Practices: memory-for-coding-sessions — Persistent memory "
         "across coding sessions"
     )
-    parser.add_argument("--vault", required=True, help="Path to vault directory")
+    parser.add_argument("--vault", default=None, help="Path to vault directory (not needed for --test)")
     parser.add_argument(
         "--dry-run",
         action="store_true",

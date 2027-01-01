@@ -552,7 +552,7 @@ def run_self_test():
     try:
         os.makedirs(os.path.join(tmp, "04-Archives", "Daily", "2026", "10", "29"))
         sess = os.path.join(tmp, "04-Archives", "Daily", "2026", "10", "29", "test-session.md")
-        write_file(sess, """---\nsession_id: "test-001"\ncreated_at: "2026-10-29T10:00:00Z"\ntags: [python, bug]\n---\n# Test Session\n\nNo, do X instead.\n\nActually that's wrong.\n\n- [ ] Fix this\n- [ ] Fix that\n""")
+        write_file(sess, """---\nsession_id: "test-001"\ncreated_at: "2027-01-01T10:00:00Z"\ntags: [python, bug]\n---\n# Test Session\n\nNo, do X instead.\n\nActually that's wrong.\n\n- [ ] Fix this\n- [ ] Fix that\n""")
         # We need VAULT set for read_session_files to compute rel_path
         init_paths(tmp)
         sessions = read_session_files(os.path.join(tmp, "04-Archives", "Daily"), 30)
@@ -572,7 +572,7 @@ def run_self_test():
     try:
         os.makedirs(os.path.join(tmp, "04-Archives", "Daily", "2026", "10", "29"))
         sess = os.path.join(tmp, "04-Archives", "Daily", "2026", "10", "29", "fix-session.md")
-        write_file(sess, """---\nsession_id: "test-002"\ncreated_at: "2026-10-29T11:00:00Z"\n---\n# Fix Session\n\nNo, do X instead.\n\nThe convention here is to use pnpm.\n""")
+        write_file(sess, """---\nsession_id: "test-002"\ncreated_at: "2027-01-01T11:00:00Z"\n---\n# Fix Session\n\nNo, do X instead.\n\nThe convention here is to use pnpm.\n""")
         init_paths(tmp)
         sessions = read_session_files(os.path.join(tmp, "04-Archives", "Daily"), 30)
         signals = scan_sessions(sessions)

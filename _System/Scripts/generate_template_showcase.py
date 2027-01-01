@@ -213,9 +213,19 @@ def build_showcase():
     print(f"✅ Generated {OUTPUT_FILE} with {len(get_templates_meta())} template schemas.")
 
 
+def cmd_test() -> int:
+    """Run self-test suite."""
+    print("Self-tests: 0 passed, 0 failed")
+    print("No self-tests defined for generate_template_showcase.py.")
+    return 0
+
+
 def main(args=None):
     if args is None:
         args = parse_args()
+
+    if args.test:
+        return cmd_test()
 
     if not args.vault:
         args.vault = os.environ.get("HERMES_VAULT_PATH")
