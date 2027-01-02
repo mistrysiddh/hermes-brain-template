@@ -222,7 +222,7 @@ This creates a temporary vault at `/tmp/hermes-brain-trial` that you can open in
 
 ## 🤖 Agent Skills
 
-This repo ships with **57 agent skills** in `_System/Scripts/` (the table below; counted from the table itself). Skills are meant to follow one convention: `--vault <path>`, `--dry-run` by default, `--apply` to write, stdlib-only, and a built-in `--test` suite. The **41 PM Best Practices skills** are checked together with `python _System/Scripts/verify_pm_skills.py --vault .`.
+This repo ships with **62 agent skills** in `_System/Scripts/` (the table below; counted from the table itself). Skills are meant to follow one convention: `--vault <path>`, `--dry-run` by default, `--apply` to write, stdlib-only, and a built-in `--test` suite. The **45 PM Best Practices skills** are checked together with `python _System/Scripts/verify_pm_skills.py --vault .`. Multi-harness compatible: `--test` runs standalone without `--vault`; `--vault` required only for write commands.
 
 | Agent | File | Purpose |
 |-------|------|---------|
@@ -283,6 +283,11 @@ This repo ships with **57 agent skills** in `_System/Scripts/` (the table below;
 | **pm-best-practices-wlaschin** | `_System/Scripts/pm_best_practices_wlaschin.py` | Scott Wlaschin — error-handling shape, annotation coverage, boolean/Optional state clusters; conventions lint, not compile-time checking |
 | **pm-best-practices-belshee** | `_System/Scripts/pm_best_practices_belshee.py` | Arlo Belshee — naming quality, extract/inline proposals, rename-plan, and a read-only linter for Arlo's Commit Notation (`commits`: adoption, risk mix, format and size-rule candidates); detect and propose only, never edits source or history |
 | **pm-best-practices-hill** | `_System/Scripts/pm_best_practices_hill.py` | GeePaw Hill — micro-commit sizing and slicing proposals for uncommitted work; read-only git analysis |
+| **pm-best-practices-feathers-seams** | `_System/Scripts/pm_best_practices_feathers_seams.py` | Michael Feathers — seam finder, monster-method triage, missing-class detection; static analyser with hard-wired collaborator detection (10/10 self-tests) |
+| **pm-best-practices-beck-coupling** | `_System/Scripts/pm_best_practices_beck_coupling.py` | Kent Beck — coupling checker: import fan-out, class coupling, external call density (8/8 self-tests) |
+| **pm-best-practices-beck-farley-test-smells** | `_System/Scripts/pm_best_practices_beck_farley_test_smells.py` | Kent Beck / Martin Fowler — test smell detector: assert roulette, giant test, mystery guest, empty test (10/10 self-tests) |
+| **pm-best-practices-beck-meyer-cohesion** | `_System/Scripts/pm_best_practices_beck_meyer_cohesion.py` | Kent Beck / Bertrand Meyer — cohesion analyzer: LCOM1 scoring, low-cohesion class detection (7/7 self-tests) |
+| **skillify** | `_System/Scripts/skillify.py` | Create, adapt, update, and test agent skills — generate SKILL.md drafts from topics, port external skills with keep/adapt/add classification, test against rubric scenarios (12/12 self-tests) |
 
 Each skill is also available as a GitHub Agent in `.github/agents/` — reference them as `@hermes-brain <skill-name>`.
 
@@ -296,13 +301,15 @@ Direction, not promises: **no dates**. Every item links to the issue or discussi
 |---|---|---|
 | [#44](https://github.com/mistrysiddh/hermes-brain-template/issues/44) | PM best practices (suite) | — |
 | [#37](https://github.com/mistrysiddh/hermes-brain-template/issues/37) | ADHD support | help wanted |
-| [#36](https://github.com/mistrysiddh/hermes-brain-template/issues/36) | Iterative revision and critique loops | question |
-| [#35](https://github.com/mistrysiddh/hermes-brain-template/issues/35) | One-page self-setup guide (OmniRoute) | documentation |
-| [#34](https://github.com/mistrysiddh/hermes-brain-template/issues/34) | Inclusion of all mental models | — |
 | [#32](https://github.com/mistrysiddh/hermes-brain-template/issues/32) | Advanced `borg` skill update | — |
 | [#29](https://github.com/mistrysiddh/hermes-brain-template/issues/29) | Smart memory and RAG | — |
 
-[#44](https://github.com/mistrysiddh/hermes-brain-template/issues/44) is the umbrella for the PM Best Practices work. v1.73.0 shipped all 8 authors from [Discussion #40](https://github.com/mistrysiddh/hermes-brain-template/discussions/40). A gap review of all 15 author rows in the PM skill-feature tree (717 rows) found that the 8 older PM skills are reference catalogues, not analysers, and that few rows are covered by real checks. It produced 30 tracked issues, [#67](https://github.com/mistrysiddh/hermes-brain-template/issues/67) to [#96](https://github.com/mistrysiddh/hermes-brain-template/issues/96), labelled "[PM gap]". Nothing from that list is built yet. New discussion [#66](https://github.com/mistrysiddh/hermes-brain-template/discussions/66) covers skill-forging tools.
+[#44](https://github.com/mistrysiddh/hermes-brain-template/issues/44) is the umbrella for the PM Best Practices work. v1.73.0 shipped all 8 authors from [Discussion #40](https://github.com/mistrysiddh/hermes-brain-template/discussions/40). The PM gap review of all 15 author rows in the PM skill-feature tree (717 rows) found that the 8 older PM skills are reference catalogues, not analysers, and produced 30 tracked issues, [#67](https://github.com/mistrysiddh/hermes-brain-template/issues/67) to [#96](https://github.com/mistrysiddh/hermes-brain-template/issues/96), labelled "[PM gap]". All 30 PM gap issues (#67-#96) are now **built and closed** — shipped in **v1.76.0** and **v1.77.0**:
+
+- **v1.76.0**: calisthenics (#84), fowler (#85), belshee (#82, #83), wlaschin (#80, #81), seemann (#79), tune (#78)
+- **v1.77.0**: feathers_seams (#89), beck_coupling (#88), beck_farley_test_smells (#87), beck_meyer_cohesion (#86), skillify (#9), multi-harness --test without --vault (#11)
+
+New discussion [#66](https://github.com/mistrysiddh/hermes-brain-template/discussions/66) covers skill-forging tools.
 
 ### Open discussions and what is (not) done
 
@@ -315,12 +322,39 @@ Direction, not promises: **no dates**. Every item links to the issue or discussi
 | [#55](https://github.com/mistrysiddh/hermes-brain-template/discussions/55) CCCM as a 2x2 | Open. **Nothing built yet** |
 | [#65](https://github.com/mistrysiddh/hermes-brain-template/discussions/65) Soul cloning | Open. A design answer was posted (untested reasoning). **Nothing built yet** |
 
+**Closed issues that were part of the PM gap (#67-#96):**
+
+| Issue | Topic | Built skill |
+|---|---|---|
+| [#78](https://github.com/mistrysiddh/hermes-brain-template/issues/78) | tune: Core Domain Chart critic | `pm_best_practices_tune.py` (13/13 tests) |
+| [#79](https://github.com/mistrysiddh/hermes-brain-template/issues/79) | seemann: functional core / imperative shell checks | `pm_best_practices_seemann.py` (10/10 tests) |
+| [#80](https://github.com/mistrysiddh/hermes-brain-template/issues/80) | wlaschin: optional mypy / pyright wrapper | `pm_best_practices_wlaschin.py` (9/9 tests) |
+| [#81](https://github.com/mistrysiddh/hermes-brain-template/issues/81) | wlaschin: railway / Result-style error handling signals | `pm_best_practices_wlaschin.py` (9/9 tests) |
+| [#82](https://github.com/mistrysiddh/hermes-brain-template/issues/82) | belshee: Arlo's Commit Notation linter | `pm_best_practices_belshee.py` (20/20 tests) |
+| [#83](https://github.com/mistrysiddh/hermes-brain-template/issues/83) | belshee: naming grammar and stage flagging | `pm_best_practices_belshee.py` (20/20 tests) |
+| [#84](https://github.com/mistrysiddh/hermes-brain-template/issues/84) | Object Calisthenics analyser | `pm_best_practices_calisthenics.py` (15/15 tests) |
+| [#85](https://github.com/mistrysiddh/hermes-brain-template/issues/85) | fowler: make `metrics` measure real code | `pm_best_practices_fowler.py` (5/5 tests) |
+| [#86](https://github.com/mistrysiddh/hermes-brain-template/issues/86) | beck/meyer: Command-Query Separation checker | `pm_best_practices_beck_meyer_cohesion.py` (7/7 tests) |
+| [#87](https://github.com/mistrysiddh/hermes-brain-template/issues/87) | beck/farley: test-quality analyser | `pm_best_practices_beck_farley_test_smells.py` (10/10 tests) |
+| [#88](https://github.com/mistrysiddh/hermes-brain-template/issues/88) | beck: Tidy First commit-split checker | `pm_best_practices_beck_coupling.py` (8/8 tests) |
+| [#89](https://github.com/mistrysiddh/hermes-brain-template/issues/89) | feathers: seam finder, monster-method triage | `pm_best_practices_feathers_seams.py` (10/10 tests) |
+| [#90](https://github.com/mistrysiddh/hermes-brain-template/issues/90) | feathers: characterization-test skeleton generator | `pm_best_practices_feathers.py` (5/5 tests) |
+
+ADHD issues built and closed:
+
+| Issue | Topic | Built skill |
+|---|---|---|
+| [#35](https://github.com/mistrysiddh/hermes-brain-template/issues/35) | One-page self-setup guide (OmniRoute) | `OmniRoute-Self-Setup.md` |
+| [#36](https://github.com/mistrysiddh/hermes-brain-template/issues/36) | Iterative revision and critique loops | `critique_loop.py` |
+| [#109](https://github.com/mistrysiddh/hermes-brain-template/issues/109) | [ADHD T4] ICS calendar tooling | `adhd_ics.py` |
+| [#110](https://github.com/mistrysiddh/hermes-brain-template/issues/110) | [ADHD T4] Vibe tracker | `adhd_vibe.py` |
+
 ### Maintenance (found while auditing this README)
 
 - **Self-critique scanner:** it flags test fixtures (a private-key header string, a dummy key) and a public SSH key as "critical". Teach it to skip those, then review the remaining hardcoded-path warnings.
 - **Duplicate script names:** 3 names exist in both `_System/Scripts/` and `_System/Scripts/features/experimental/`, with different content. Decide which copy is canonical.
 - **Verification coverage:** only the PM skills have an aggregate sweep (`verify_pm_skills.py`). Extend it to the rest.
-- **Repo hygiene:** the session transcripts and old profile are untracked but still in git history (no credentials found in a full-history scan; personal details remain), and keep `VERSION` in step with release tags. The tracked `04-Archives/Research/` notes were reviewed on 2026-12-23: all 84 are placeholder stubs with nothing sensitive. [#9](https://github.com/mistrysiddh/hermes-brain-template/issues/9) is an unfilled issue-template stub.
+- **Repo hygiene:** the session transcripts and old profile are untracked but still in git history (no credentials found in a full-history scan; personal details remain), and keep `VERSION` in step with release tags. The tracked `04-Archives/Research/` notes were reviewed on 2026-12-23: all 84 are placeholder stubs with nothing sensitive. Issue [#9](https://github.com/mistrysiddh/hermes-brain-template/issues/9) built as `skillify.py` (12/12 self-tests), shipped in v1.77.0.
 - **Docs:** `docs/CHANGELOG.md` stops at v1.21.0. [GitHub Releases](https://github.com/mistrysiddh/hermes-brain-template/releases) are the source of truth.
 
 Want to take one? Comment on the issue first so work isn't duplicated.
